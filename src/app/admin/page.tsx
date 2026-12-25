@@ -28,6 +28,7 @@ export default function AdminDashboardPage() {
     logs,
     currentRate,
     setCurrentRate,
+    addRider,
     markCleanedAndSendPaySms,
     dispatchDropOff,
     assignRider,
@@ -45,6 +46,29 @@ export default function AdminDashboardPage() {
 
   // Rider assignment dropdown state per order
   const [assigningOrderId, setAssigningOrderId] = useState<string | null>(null);
+
+  const [isAddRiderOpen, setIsAddRiderOpen] = useState(false);
+  const [riderName, setRiderName] = useState('');
+  const [riderPhoneDigits, setRiderPhoneDigits] = useState('');
+  const [riderZone, setRiderZone] = useState('');
+
+  const handleCreateRider = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!riderName.trim() || !riderPhoneDigits.trim() || !riderZone.trim()) {
+      showToast('Please enter rider name, phone, and assigned zone');
+      return;
+    }
+    const formattedPhone = `+254 ${riderPhoneDigits.replace(/^\+?254\s*/, '').trim()}`;
+    addRider({
+      name: riderName.trim(),
+      phone: formattedPhone,
+      zone: riderZone.trim(),
+    });
+    setRiderName('');
+    setRiderPhoneDigits('');
+    setRiderZone('');
+    setIsAddRiderOpen(false);
+  };
 
   const handleSaveRate = () => {
     const parsed = parseInt(rateDraft, 10);
@@ -565,50 +589,162 @@ export default function AdminDashboardPage() {
 
         {/* TAB 2: RIDERS & DISPATCH */}
         {mainTab === 'riders' && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {riders.map((rider) => {
-              const riderOrders = orders.filter(
-                (o) => o.assignedRiderId === rider.id && o.status !== 'delivered'
-              );
-              return (
-                <div
-                  key={rider.id}
-                  className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-xs space-y-4"
-                >
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <h3 className="font-heading text-base font-bold text-[#111827]">
-                        {rider.name}
-                      </h3>
-                      <p className="text-xs text-[#6B7280] mt-0.5">{rider.zone}</p>
-                    </div>
-                    <span
-                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                        rider.status === 'Available'
-                          ? 'bg-[#10B981]/15 text-[#047857]'
-                          : 'bg-[#E09F3E]/15 text-[#B4781E]'
-                      }`}
-                    >
-                      {rider.status}
-                    </span>
+          <div className="space-y-4">
+            {/* Top Action Bar */}
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="font-heading text-base sm:text-lg font-bold text-[#111827]">
+                  Field Riders &amp; Operators ({riders.length})
+                </h2>
+                <p className="text-xs text-[#6B7280]">
+                  Add riders to make them available for order assignment and dispatch.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setIsAddRiderOpen((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F4C5C] hover:bg-[#0c3d4a] text-white px-3.5 py-2 text-xs sm:text-sm font-bold transition-colors cursor-pointer shadow-xs"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Add New Rider</span>
+              </button>
+            </div>
+
+            {/* Collapsible Add Rider Form Card */}
+            {isAddRiderOpen && (
+              <form
+                onSubmit={handleCreateRider}
+                className="bg-white rounded-2xl border border-[#0F4C5C]/30 p-5 shadow-xs space-y-4"
+              >
+                <div className="flex items-center justify-between">
+                  <h3 className="font-heading text-sm font-bold text-[#111827]">
+                    New Field Rider Details
+                  </h3>
+                  <span className="text-[11px] text-[#6B7280]">
+                    Login credentials will be configured with backend auth
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[#6B7280] mb-1">
+                      FULL NAME
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={riderName}
+                      onChange={(e) => setRiderName(e.target.value)}
+                      placeholder="e.g., Joseph Mwangi"
+                      className="w-full rounded-xl bg-[#F7F9FA] border border-[#E5E7EB] focus:border-[#0F4C5C] focus:bg-white px-3.5 py-2 text-sm text-[#111827] outline-none"
+                    />
                   </div>
 
-                  <div className="flex items-center justify-between text-xs text-[#6B7280] pt-2 border-t border-[#E5E7EB]">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Truck className="w-3.5 h-3.5 text-[#0F4C5C]" />
-                      {riderOrders.length} active job(s)
-                    </span>
-                    <a
-                      href={`tel:${rider.phone.replace(/\s+/g, '')}`}
-                      className="inline-flex items-center gap-1 font-semibold text-[#0F4C5C]"
-                    >
-                      <Phone className="w-3.5 h-3.5" />
-                      Call Rider
-                    </a>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[#6B7280] mb-1">
+                      PHONE NUMBER
+                    </label>
+                    <div className="flex items-center rounded-xl bg-[#F7F9FA] border border-[#E5E7EB] focus-within:border-[#0F4C5C] focus-within:bg-white px-3 py-2">
+                      <span className="text-xs font-semibold text-[#111827] pr-2">
+                        +254
+                      </span>
+                      <input
+                        type="tel"
+                        required
+                        value={riderPhoneDigits}
+                        onChange={(e) => setRiderPhoneDigits(e.target.value)}
+                        placeholder="710 554 321"
+                        className="w-full bg-transparent text-sm text-[#111827] outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[#6B7280] mb-1">
+                      PRIMARY ZONE / ESTATE
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={riderZone}
+                      onChange={(e) => setRiderZone(e.target.value)}
+                      placeholder="e.g., Karen / Lang’ata"
+                      className="w-full rounded-xl bg-[#F7F9FA] border border-[#E5E7EB] focus:border-[#0F4C5C] focus:bg-white px-3.5 py-2 text-sm text-[#111827] outline-none"
+                    />
                   </div>
                 </div>
-              );
-            })}
+
+                <div className="flex items-center justify-end gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setIsAddRiderOpen(false)}
+                    className="px-4 py-2 rounded-xl border border-[#E5E7EB] text-xs font-bold text-[#6B7280] hover:text-[#111827] cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded-xl bg-[#10B981] hover:bg-[#0ea371] text-white text-xs font-bold cursor-pointer"
+                  >
+                    Save Rider
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* Riders Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {riders.map((rider) => {
+                const riderOrders = orders.filter(
+                  (o) => o.assignedRiderId === rider.id && o.status !== 'delivered'
+                );
+                return (
+                  <div
+                    key={rider.id}
+                    className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-xs space-y-4"
+                  >
+                    <div className="flex items-start justify-between">
+                      <div>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#6B7280]">
+                          {rider.id}
+                        </span>
+                        <h3 className="font-heading text-base font-bold text-[#111827]">
+                          {rider.name}
+                        </h3>
+                        <p className="text-xs text-[#6B7280] mt-0.5">{rider.zone}</p>
+                        <p className="text-xs text-[#111827] font-medium mt-1">
+                          {rider.phone}
+                        </p>
+                      </div>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                          rider.status === 'Available'
+                            ? 'bg-[#10B981]/15 text-[#047857]'
+                            : 'bg-[#E09F3E]/15 text-[#B4781E]'
+                        }`}
+                      >
+                        {rider.status}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between text-xs text-[#6B7280] pt-3 border-t border-[#E5E7EB]">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Truck className="w-3.5 h-3.5 text-[#0F4C5C]" />
+                        {riderOrders.length} active job(s)
+                      </span>
+                      <a
+                        href={`tel:${rider.phone.replace(/\s+/g, '')}`}
+                        className="inline-flex items-center gap-1 font-semibold text-[#0F4C5C] hover:underline"
+                      >
+                        <Phone className="w-3.5 h-3.5" />
+                        Call Rider
+                      </a>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
 

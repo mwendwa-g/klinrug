@@ -23,6 +23,7 @@ interface OrderContextType {
   setCurrentRate: (newRate: number) => void;
   showToast: (msg: string) => void;
   createOrder: (input: CreateOrderInput) => CarpetOrder;
+  addRider: (input: { name: string; phone: string; zone: string }) => Rider;
   recordWeightAndQuote: (orderId: string, weightKg: number, estimatedDelivery: string) => void;
   markCleanedAndSendPaySms: (orderId: string) => void;
   simulateMpesaPayment: (orderId: string, phone: string) => Promise<void>;
@@ -34,7 +35,7 @@ const OrderContext = createContext<OrderContextType | undefined>(undefined);
 
 export function OrderProvider({ children }: { children: React.ReactNode }) {
   const [orders, setOrders] = useState<CarpetOrder[]>(INITIAL_ORDERS);
-  const [riders] = useState<Rider[]>(INITIAL_RIDERS);
+  const [riders, setRiders] = useState<Rider[]>(INITIAL_RIDERS);
   const [logs, setLogs] = useState<ActivityLog[]>(INITIAL_LOGS);
   const [currentRate, setCurrentRateState] = useState<number>(250);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -190,6 +191,21 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
     if (rider) showToast(`Assigned ${rider.name} to #${orderId}`);
   };
 
+  const addRider = (input: { name: string; phone: string; zone: string }): Rider => {
+    const nextNum = String(riders.length + 1).padStart(2, '0');
+    const newRider: Rider = {
+      id: `R-${nextNum}`,
+      name: input.name,
+      phone: input.phone,
+      zone: input.zone,
+      activeJobs: 0,
+      status: 'Available',
+    };
+    setRiders((prev) => [...prev, newRider]);
+    showToast(`Rider ${newRider.name} added to dispatch roster`);
+    return newRider;
+  };
+
   return (
     <OrderContext.Provider
       value={{
@@ -206,6 +222,7 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
         simulateMpesaPayment,
         dispatchDropOff,
         assignRider,
+        addRider
       }}
     >
       {children}
