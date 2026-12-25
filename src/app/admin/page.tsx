@@ -1,0 +1,672 @@
+'use client';
+
+import React, { useState } from 'react';
+import Link from 'next/link';
+import { useOrders } from '@/context/OrderContext';
+import { StatusBadge } from '@/components/StatusBadge';
+import { NewOrderModal } from '@/components/NewOrderModal';
+import { CarpetOrder, OrderStatus } from '@/types/klinrug';
+import {
+  Plus,
+  Search,
+  MapPin,
+  Phone,
+  MessageSquare,
+  CheckCircle2,
+  Truck,
+  Edit3,
+  Check,
+} from 'lucide-react';
+
+type AdminMainTab = 'orders' | 'riders' | 'logs';
+type StatusFilter = 'all' | OrderStatus;
+
+export default function AdminDashboardPage() {
+  const {
+    orders,
+    riders,
+    logs,
+    currentRate,
+    setCurrentRate,
+    markCleanedAndSendPaySms,
+    dispatchDropOff,
+    assignRider,
+    showToast,
+  } = useOrders();
+
+  const [mainTab, setMainTab] = useState<AdminMainTab>('orders');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [isNewOrderOpen, setIsNewOrderOpen] = useState(false);
+
+  // Inline Rate Editor State
+  const [isEditingRate, setIsEditingRate] = useState(false);
+  const [rateDraft, setRateDraft] = useState(String(currentRate));
+
+  // Rider assignment dropdown state per order
+  const [assigningOrderId, setAssigningOrderId] = useState<string | null>(null);
+
+  const handleSaveRate = () => {
+    const parsed = parseInt(rateDraft, 10);
+    if (!isNaN(parsed) && parsed > 0) {
+      setCurrentRate(parsed);
+      setIsEditingRate(false);
+    } else {
+      showToast('Enter a valid rate in KES');
+    }
+  };
+
+  // KPI Metrics
+  const awaitingCount = orders.filter((o) => o.status === 'awaiting_weigh_in').length;
+  const cleaningOrders = orders.filter((o) => o.status === 'weighed_washing');
+  const totalCleaningWeight = cleaningOrders.reduce(
+    (sum, o) => sum + (o.weightKg || 0),
+    0
+  );
+  const readyForDeliveryCount = orders.filter((o) => o.status === 'paid_ready').length;
+  const todaysRevenue = orders
+    .filter((o) => o.status === 'paid_ready' || o.status === 'delivered')
+    .reduce((sum, o) => sum + (o.totalAmount || 0), 0);
+
+  // Filtered Orders
+  const filteredOrders = orders.filter((order) => {
+    const matchesStatus = statusFilter === 'all' || order.status === statusFilter;
+    const q = searchQuery.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      order.id.toLowerCase().includes(q) ||
+      order.clientName.toLowerCase().includes(q) ||
+      order.clientPhone.toLowerCase().includes(q) ||
+      order.location.toLowerCase().includes(q);
+    return matchesStatus && matchesSearch;
+  });
+
+  const getRiderName = (riderId?: string) => {
+    const found = riders.find((r) => r.id === riderId);
+    return found ? found.name : 'Unassigned';
+  };
+
+  const renderOrderAction = (order: CarpetOrder, fullWidth = false) => {
+    const baseBtn = fullWidth
+      ? 'w-full py-2.5 px-4 rounded-xl text-xs font-bold transition-colors cursor-pointer'
+      : 'py-1.5 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap';
+
+    if (order.status === 'awaiting_weigh_in') {
+      if (assigningOrderId === order.id) {
+        return (
+          <select
+            autoFocus
+            value={order.assignedRiderId || ''}
+            onChange={(e) => {
+              if (e.target.value) {
+                assignRider(order.id, e.target.value);
+              }
+              setAssigningOrderId(null);
+            }}
+            onBlur={() => setAssigningOrderId(null)}
+            className="rounded-lg border border-[#0F4C5C] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#111827] outline-none"
+          >
+            <option value="" disabled>
+              Select rider...
+            </option>
+            {riders.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name} ({r.status})
+              </option>
+            ))}
+          </select>
+        );
+      }
+
+      const assignedName = order.assignedRiderId
+        ? getRiderName(order.assignedRiderId).split(' ')[0]
+        : null;
+
+      return (
+        <button
+          type="button"
+          onClick={() => setAssigningOrderId(order.id)}
+          className={`${baseBtn} ${
+            assignedName
+              ? 'border border-[#E5E7EB] bg-white hover:bg-gray-50 text-[#111827]'
+              : 'bg-[#0F4C5C] hover:bg-[#0c3d4a] text-white'
+          }`}
+        >
+          {assignedName ? `Rider: ${assignedName}` : 'Assign Rider'}
+        </button>
+      );
+    }
+
+    if (order.status === 'weighed_washing') {
+      return (
+        <button
+          type="button"
+          onClick={() => markCleanedAndSendPaySms(order.id)}
+          className={`${baseBtn} border border-[#111827] bg-white hover:bg-gray-50 text-[#111827]`}
+        >
+          Send Pay SMS
+        </button>
+      );
+    }
+
+    if (order.status === 'payment_due') {
+      return (
+        <button
+          type="button"
+          onClick={() =>
+            showToast(`M-Pesa payment reminder resent to ${order.clientPhone}`)
+          }
+          className={`${baseBtn} border border-[#E5E7EB] bg-white hover:bg-gray-50 text-[#0F4C5C]`}
+        >
+          Resend M-Pesa SMS
+        </button>
+      );
+    }
+
+    if (order.status === 'paid_ready') {
+      return (
+        <button
+          type="button"
+          onClick={() => dispatchDropOff(order.id)}
+          className={`${baseBtn} bg-[#0F4C5C] hover:bg-[#0c3d4a] text-white`}
+        >
+          Dispatch Drop-Off
+        </button>
+      );
+    }
+
+    return (
+      <span className="text-xs font-semibold text-[#10B981]">
+        Completed &bull; Delivered
+      </span>
+    );
+  };
+
+  return (
+    <div className="min-h-screen bg-[#F7F9FA] text-[#111827] pb-16">
+      {/* Top Admin Bar (Teal on mobile, White on desktop matching Figma) */}
+      <header className="bg-[#0F4C5C] lg:bg-white text-white lg:text-[#111827] border-b border-[#E5E7EB]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          {/* Left: Brand + ADMIN badge + Desktop Tabs */}
+          <div className="flex items-center gap-6">
+            <div className="flex items-center gap-2.5">
+              <Link
+                href="/"
+                className="font-heading text-xl sm:text-2xl font-extrabold tracking-tight text-white lg:text-[#0F4C5C]"
+              >
+                KlinRug
+              </Link>
+              <span className="bg-white/15 lg:bg-[#0F4C5C]/10 text-white lg:text-[#0F4C5C] text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full">
+                ADMIN
+              </span>
+            </div>
+
+            {/* Desktop Main Navigation Tabs */}
+            <nav className="hidden lg:flex items-center gap-6 text-sm font-semibold">
+              <button
+                type="button"
+                onClick={() => setMainTab('orders')}
+                className={`py-5 border-b-2 transition-colors cursor-pointer ${
+                  mainTab === 'orders'
+                    ? 'border-[#0F4C5C] text-[#0F4C5C]'
+                    : 'border-transparent text-[#6B7280] hover:text-[#111827]'
+                }`}
+              >
+                Live Orders ({orders.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setMainTab('riders')}
+                className={`py-5 border-b-2 transition-colors cursor-pointer ${
+                  mainTab === 'riders'
+                    ? 'border-[#0F4C5C] text-[#0F4C5C]'
+                    : 'border-transparent text-[#6B7280] hover:text-[#111827]'
+                }`}
+              >
+                Riders &amp; Dispatch
+              </button>
+              <button
+                type="button"
+                onClick={() => setMainTab('logs')}
+                className={`py-5 border-b-2 transition-colors cursor-pointer ${
+                  mainTab === 'logs'
+                    ? 'border-[#0F4C5C] text-[#0F4C5C]'
+                    : 'border-transparent text-[#6B7280] hover:text-[#111827]'
+                }`}
+              >
+                SMS &amp; M-Pesa Logs
+              </button>
+            </nav>
+          </div>
+
+          {/* Right: Inline Rate Editor (Desktop) + New Phone Order Button */}
+          <div className="flex items-center gap-3">
+            {/* Desktop Rate Control */}
+            <div className="hidden lg:flex items-center gap-2 bg-[#F7F9FA] border border-[#E5E7EB] rounded-xl px-3 py-1.5 text-xs">
+              <span className="text-[#6B7280]">Current Rate:</span>
+              {isEditingRate ? (
+                <div className="flex items-center gap-1.5">
+                  <span className="font-bold">KES</span>
+                  <input
+                    type="number"
+                    value={rateDraft}
+                    onChange={(e) => setRateDraft(e.target.value)}
+                    className="w-16 bg-white border border-[#0F4C5C] rounded px-1.5 py-0.5 font-bold text-[#111827] outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleSaveRate}
+                    className="p-1 rounded bg-[#10B981] text-white cursor-pointer"
+                  >
+                    <Check className="w-3 h-3" />
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <strong className="font-bold text-[#111827]">
+                    KES {currentRate} / kg
+                  </strong>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRateDraft(String(currentRate));
+                      setIsEditingRate(true);
+                    }}
+                    className="ml-1 px-2 py-0.5 rounded border border-[#E5E7EB] bg-white hover:bg-gray-50 text-[10px] font-bold uppercase tracking-wider text-[#0F4C5C] cursor-pointer"
+                  >
+                    EDIT RATE
+                  </button>
+                </>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setIsNewOrderOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white lg:bg-[#0F4C5C] text-[#0F4C5C] lg:text-white hover:opacity-95 px-3.5 py-2 text-xs sm:text-sm font-bold transition-opacity cursor-pointer shadow-xs"
+            >
+              <Plus className="w-4 h-4" />
+              <span className="hidden sm:inline">New Phone Order</span>
+              <span className="sm:hidden">New Order</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Mobile Sub-Bar: Current Rate + Mobile Tabs */}
+        <div className="lg:hidden bg-white text-[#111827] px-4 py-2.5 border-t border-[#E5E7EB] flex items-center justify-between text-xs">
+          <div className="flex items-center gap-1.5">
+            <span className="text-[#6B7280]">Current Rate:</span>
+            {isEditingRate ? (
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  value={rateDraft}
+                  onChange={(e) => setRateDraft(e.target.value)}
+                  className="w-14 border border-[#0F4C5C] rounded px-1.5 py-0.5 font-bold"
+                />
+                <button
+                  type="button"
+                  onClick={handleSaveRate}
+                  className="px-2 py-0.5 rounded bg-[#10B981] text-white font-bold"
+                >
+                  Save
+                </button>
+              </div>
+            ) : (
+              <strong className="font-bold">KES {currentRate} / kg</strong>
+            )}
+          </div>
+          {!isEditingRate && (
+            <button
+              type="button"
+              onClick={() => {
+                setRateDraft(String(currentRate));
+                setIsEditingRate(true);
+              }}
+              className="text-[11px] font-bold uppercase tracking-wider text-[#0F4C5C] inline-flex items-center gap-1"
+            >
+              <Edit3 className="w-3 h-3" />
+              EDIT RATE
+            </button>
+          )}
+        </div>
+      </header>
+
+      {/* Main Content Container */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7">
+        {/* Mobile Section Switcher */}
+        <div className="lg:hidden flex gap-2 mb-4 overflow-x-auto pb-1">
+          {[
+            { id: 'orders', label: `Live Orders (${orders.length})` },
+            { id: 'riders', label: 'Riders & Dispatch' },
+            { id: 'logs', label: 'SMS & M-Pesa Logs' },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setMainTab(tab.id as AdminMainTab)}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap ${
+                mainTab === tab.id
+                  ? 'bg-[#0F4C5C] text-white'
+                  : 'bg-white border border-[#E5E7EB] text-[#6B7280]'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        {/* 4 KPI Summary Cards (2x2 on mobile, 4-across on desktop) */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5 mb-6">
+          <div className="bg-white rounded-2xl border border-[#E5E7EB] p-4 sm:p-5 shadow-xs">
+            <span className="block text-xs text-[#6B7280] font-medium">
+              Today&apos;s Pickups
+            </span>
+            <p className="font-heading text-xl sm:text-2xl font-extrabold text-[#111827] mt-1">
+              {orders.length} Orders
+            </p>
+            <span className="block text-[11px] text-[#6B7280] mt-1">
+              {awaitingCount} awaiting weigh-in
+            </span>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-[#E5E7EB] p-4 sm:p-5 shadow-xs">
+            <span className="block text-xs text-[#6B7280] font-medium">
+              In Cleaning / Drying
+            </span>
+            <p className="font-heading text-xl sm:text-2xl font-extrabold text-[#111827] mt-1">
+              {cleaningOrders.length} Orders
+            </p>
+            <span className="block text-[11px] text-[#6B7280] mt-1">
+              {totalCleaningWeight.toFixed(1)} kg total load
+            </span>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-[#E5E7EB] p-4 sm:p-5 shadow-xs">
+            <span className="block text-xs text-[#6B7280] font-medium">
+              Ready for Delivery
+            </span>
+            <div className="flex flex-wrap items-center gap-2 mt-1">
+              <p className="font-heading text-xl sm:text-2xl font-extrabold text-[#111827]">
+                {readyForDeliveryCount} Paid
+              </p>
+              <span className="bg-[#10B981]/15 text-[#047857] text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full">
+                M-PESA CONFIRMED
+              </span>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-[#E5E7EB] p-4 sm:p-5 shadow-xs">
+            <span className="block text-xs text-[#6B7280] font-medium">
+              Today&apos;s M-Pesa Revenue
+            </span>
+            <div className="flex items-baseline gap-2 mt-1">
+              <p className="font-heading text-xl sm:text-2xl font-extrabold text-[#111827]">
+                KES {todaysRevenue.toLocaleString()}
+              </p>
+              <span className="text-[11px] font-bold text-[#10B981]">+18%</span>
+            </div>
+          </div>
+        </div>
+
+        {/* TAB 1: LIVE ORDERS */}
+        {mainTab === 'orders' && (
+          <div className="bg-white rounded-2xl border border-[#E5E7EB] shadow-xs overflow-hidden">
+            {/* Filter Pills & Search Toolbar */}
+            <div className="p-4 sm:p-5 border-b border-[#E5E7EB] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              {/* Status Pills */}
+              <div className="flex items-center gap-2 overflow-x-auto pb-1 lg:pb-0">
+                {[
+                  { id: 'all', label: `All (${orders.length})` },
+                  { id: 'awaiting_weigh_in', label: 'Awaiting Pickup' },
+                  { id: 'weighed_washing', label: 'Weighed & Washing' },
+                  { id: 'payment_due', label: 'Payment Due' },
+                  { id: 'paid_ready', label: 'Paid • Ready for Drop-Off' },
+                ].map((pill) => (
+                  <button
+                    key={pill.id}
+                    type="button"
+                    onClick={() => setStatusFilter(pill.id as StatusFilter)}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                      statusFilter === pill.id
+                        ? 'bg-[#0F4C5C] text-white'
+                        : 'bg-[#F7F9FA] text-[#6B7280] hover:text-[#111827]'
+                    }`}
+                  >
+                    {pill.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Search Input */}
+              <div className="relative w-full lg:w-64">
+                <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search phone or Order ID"
+                  className="w-full rounded-xl bg-[#F7F9FA] border border-[#E5E7EB] focus:border-[#0F4C5C] focus:bg-white pl-9 pr-3.5 py-2 text-xs text-[#111827] placeholder:text-gray-400 outline-none"
+                />
+              </div>
+            </div>
+
+            {/* DESKTOP TABLE VIEW */}
+            <div className="hidden lg:block overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-[#E5E7EB] text-[10px] font-bold uppercase tracking-wider text-[#6B7280] bg-[#F7F9FA]/60">
+                    <th className="py-3.5 px-5">ORDER ID</th>
+                    <th className="py-3.5 px-4">CLIENT &amp; PHONE</th>
+                    <th className="py-3.5 px-4">PICKUP LOCATION</th>
+                    <th className="py-3.5 px-4">MEASURED WEIGHT</th>
+                    <th className="py-3.5 px-4">TOTAL (KES)</th>
+                    <th className="py-3.5 px-4">EST. DELIVERY</th>
+                    <th className="py-3.5 px-4">STATUS BADGE</th>
+                    <th className="py-3.5 px-5 text-right">ACTION</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E5E7EB] text-sm">
+                  {filteredOrders.map((order) => (
+                    <tr key={order.id} className="hover:bg-[#F7F9FA]/70 transition-colors">
+                      <td className="py-4 px-5 font-bold text-[#111827]">
+                        <Link
+                          href={`/track/${order.id}`}
+                          className="hover:text-[#0F4C5C] hover:underline"
+                        >
+                          #{order.id}
+                        </Link>
+                      </td>
+                      <td className="py-4 px-4">
+                        <p className="font-bold text-[#111827]">{order.clientName}</p>
+                        <p className="text-xs text-[#6B7280]">{order.clientPhone}</p>
+                      </td>
+                      <td className="py-4 px-4 text-xs text-[#111827] max-w-[180px]">
+                        {order.location}
+                      </td>
+                      <td className="py-4 px-4 text-xs font-medium text-[#111827]">
+                        {order.weightKg ? `${order.weightKg.toFixed(1)} kg` : '—'}
+                      </td>
+                      <td className="py-4 px-4 font-bold text-[#111827]">
+                        {order.totalAmount ? order.totalAmount.toLocaleString() : '—'}
+                      </td>
+                      <td className="py-4 px-4 text-xs text-[#6B7280]">
+                        {order.estimatedDelivery || order.pickupWindow}
+                      </td>
+                      <td className="py-4 px-4">
+                        <StatusBadge status={order.status} />
+                      </td>
+                      <td className="py-4 px-5 text-right">
+                        {renderOrderAction(order)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* MOBILE STACKED ORDER CARDS */}
+            <div className="lg:hidden divide-y divide-[#E5E7EB]">
+              {filteredOrders.map((order) => (
+                <div key={order.id} className="p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <Link
+                      href={`/track/${order.id}`}
+                      className="font-heading text-sm font-extrabold text-[#111827]"
+                    >
+                      #{order.id}
+                    </Link>
+                    <StatusBadge status={order.status} />
+                  </div>
+
+                  <div>
+                    <p className="text-sm font-bold text-[#111827]">
+                      {order.clientName}
+                    </p>
+                    <p className="text-xs text-[#6B7280]">{order.clientPhone}</p>
+                    <p className="text-xs text-[#6B7280] flex items-center gap-1 mt-1">
+                      <MapPin className="w-3.5 h-3.5 text-[#0F4C5C] shrink-0" />
+                      <span>{order.location}</span>
+                    </p>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-2 border-t border-[#F7F9FA] text-xs">
+                    <div>
+                      <span className="block text-[10px] uppercase text-[#6B7280]">
+                        WEIGHT
+                      </span>
+                      <strong className="font-bold text-[#111827]">
+                        {order.weightKg ? `${order.weightKg.toFixed(1)} kg` : '—'}
+                      </strong>
+                    </div>
+                    <div className="text-right">
+                      <span className="block text-[10px] uppercase text-[#6B7280]">
+                        TOTAL
+                      </span>
+                      <strong className="font-bold text-[#111827]">
+                        {order.totalAmount
+                          ? `KES ${order.totalAmount.toLocaleString()}`
+                          : '—'}
+                      </strong>
+                    </div>
+                  </div>
+
+                  <div>{renderOrderAction(order, true)}</div>
+                </div>
+              ))}
+            </div>
+
+            {/* Footer Count */}
+            <div className="px-5 py-3 bg-[#F7F9FA]/50 border-t border-[#E5E7EB] text-xs text-[#6B7280]">
+              Showing {filteredOrders.length} of {orders.length} orders
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2: RIDERS & DISPATCH */}
+        {mainTab === 'riders' && (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {riders.map((rider) => {
+              const riderOrders = orders.filter(
+                (o) => o.assignedRiderId === rider.id && o.status !== 'delivered'
+              );
+              return (
+                <div
+                  key={rider.id}
+                  className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-xs space-y-4"
+                >
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <h3 className="font-heading text-base font-bold text-[#111827]">
+                        {rider.name}
+                      </h3>
+                      <p className="text-xs text-[#6B7280] mt-0.5">{rider.zone}</p>
+                    </div>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                        rider.status === 'Available'
+                          ? 'bg-[#10B981]/15 text-[#047857]'
+                          : 'bg-[#E09F3E]/15 text-[#B4781E]'
+                      }`}
+                    >
+                      {rider.status}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between text-xs text-[#6B7280] pt-2 border-t border-[#E5E7EB]">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Truck className="w-3.5 h-3.5 text-[#0F4C5C]" />
+                      {riderOrders.length} active job(s)
+                    </span>
+                    <a
+                      href={`tel:${rider.phone.replace(/\s+/g, '')}`}
+                      className="inline-flex items-center gap-1 font-semibold text-[#0F4C5C]"
+                    >
+                      <Phone className="w-3.5 h-3.5" />
+                      Call Rider
+                    </a>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* TAB 3: SMS & M-PESA LOGS */}
+        {mainTab === 'logs' && (
+          <div className="bg-white rounded-2xl border border-[#E5E7EB] divide-y divide-[#E5E7EB] shadow-xs">
+            {logs.map((log) => (
+              <div
+                key={log.id}
+                className="p-4 sm:p-5 flex items-start justify-between gap-4"
+              >
+                <div className="flex items-start gap-3">
+                  <div
+                    className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
+                      log.type === 'MPESA'
+                        ? 'bg-[#10B981]/15 text-[#047857]'
+                        : 'bg-[#0F4C5C]/10 text-[#0F4C5C]'
+                    }`}
+                  >
+                    {log.type === 'MPESA' ? (
+                      <CheckCircle2 className="w-4 h-4" />
+                    ) : (
+                      <MessageSquare className="w-4 h-4" />
+                    )}
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-[#111827]">
+                        #{log.orderId}
+                      </span>
+                      <span className="text-xs text-[#6B7280]">{log.phone}</span>
+                    </div>
+                    <p className="text-xs sm:text-sm text-[#111827] mt-0.5">
+                      {log.summary}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="text-right shrink-0">
+                  <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-[#10B981]/15 text-[#047857]">
+                    {log.status}
+                  </span>
+                  <span className="block text-[11px] text-[#6B7280] mt-1">
+                    {log.timestamp}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Shared Log New Phone / WhatsApp Order Modal & Bottom Sheet */}
+      <NewOrderModal
+        isOpen={isNewOrderOpen}
+        onClose={() => setIsNewOrderOpen(false)}
+        sourceRole="admin"
+      />
+    </div>
+  );
+}
