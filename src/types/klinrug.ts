@@ -3,7 +3,8 @@ export type OrderStatus =
   | 'weighed_washing'
   | 'payment_due'
   | 'paid_ready'
-  | 'delivered';
+  | 'delivered'
+  | 'cancelled';
 
 export interface Rider {
   id: string;

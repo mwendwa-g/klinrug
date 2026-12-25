@@ -21,7 +21,7 @@ function TrackerContent() {
     : params.orderId || 'KR-1042';
   const orderId = decodeURIComponent(rawOrderId).toUpperCase();
 
-  const { orders, simulateMpesaPayment } = useOrders();
+  const { orders, simulateMpesaPayment, cancelOrder } = useOrders();
   const order = orders.find((o) => o.id.toUpperCase() === orderId);
 
   // Editable M-Pesa Phone State
@@ -98,6 +98,11 @@ function TrackerContent() {
       pill: 'DELIVERED • COMPLETED',
       pillClasses: 'bg-[#10B981] text-white',
       headline: 'Carpets Delivered Fresh to Your Door!',
+    },
+    cancelled: {
+      pill: 'ORDER CANCELLED',
+      pillClasses: 'bg-red-600 text-white',
+      headline: 'This Pickup Request Was Cancelled',
     },
   }[order.status];
 
@@ -286,9 +291,22 @@ function TrackerContent() {
             </div>
 
             {/* Conditional Action Area based on Order Status */}
-            {order.status === 'awaiting_weigh_in' ||
+            {order.status === 'cancelled' ? (
+            <div className="mt-6 rounded-xl bg-red-50 border border-red-200 p-4 space-y-3">
+              <p className="text-xs text-red-800 leading-relaxed">
+                No charges were applied to this order. If you still need your carpets cleaned, you can book a fresh pickup anytime.
+              </p>
+              <Link
+                href="/"
+                className="inline-block w-full text-center rounded-xl bg-[#0F4C5C] hover:bg-[#0c3d4a] text-white text-xs font-bold py-2.5 px-4 transition-colors"
+              >
+                Schedule New Pickup
+              </Link>
+            </div>
+          ) : order.status === 'awaiting_weigh_in' ||
             order.status === 'weighed_washing' ? (
-              <div className="mt-6 rounded-xl bg-[#F7F9FA] border border-[#E5E7EB] p-4 flex items-start gap-3">
+            <div className="mt-6 space-y-3">
+              <div className="rounded-xl bg-[#F7F9FA] border border-[#E5E7EB] p-4 flex items-start gap-3">
                 <Clock className="w-5 h-5 text-[#E09F3E] shrink-0 mt-0.5" />
                 <div className="text-xs text-[#6B7280] leading-relaxed">
                   <p className="font-semibold text-[#111827]">
@@ -301,7 +319,23 @@ function TrackerContent() {
                   </p>
                 </div>
               </div>
-            ) : order.status === 'payment_due' ? (
+
+              {/* Self-service Cancel allowed ONLY before weigh-in */}
+              {order.status === 'awaiting_weigh_in' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (window.confirm(`Cancel pickup request #${order.id}?`)) {
+                      cancelOrder(order.id, 'Client');
+                    }
+                  }}
+                  className="w-full rounded-xl border border-red-200 bg-white hover:bg-red-50 text-red-600 text-xs font-semibold py-2.5 px-4 transition-colors cursor-pointer"
+                >
+                  Cancel Pickup Request
+                </button>
+              )}
+            </div>
+          ) : order.status === 'payment_due' ? (
               <div className="mt-6 space-y-4">
                 {/* Editable M-Pesa Phone Box */}
                 <div className="rounded-xl bg-[#F7F9FA] border border-[#E5E7EB]/80 px-4 py-3 flex items-center justify-between gap-3">

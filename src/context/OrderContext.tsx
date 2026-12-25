@@ -29,6 +29,7 @@ interface OrderContextType {
   simulateMpesaPayment: (orderId: string, phone: string) => Promise<void>;
   dispatchDropOff: (orderId: string) => void;
   assignRider: (orderId: string, riderId: string) => void;
+  cancelOrder: (orderId: string, cancelledBy?: 'Client' | 'Admin') => void;
 }
 
 const OrderContext = createContext<OrderContextType | undefined>(undefined);
@@ -206,6 +207,23 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
     return newRider;
   };
 
+  const cancelOrder = (orderId: string, cancelledBy: 'Client' | 'Admin' = 'Admin') => {
+    setOrders((prev) =>
+      prev.map((order) => {
+        if (order.id !== orderId) return order;
+        addLog({
+          type: 'SMS',
+          orderId,
+          phone: order.clientPhone,
+          summary: `Order #${orderId} cancelled by ${cancelledBy}. No charges applied.`,
+          status: 'Delivered',
+        });
+        showToast(`Order #${orderId} has been cancelled`);
+        return { ...order, status: 'cancelled' as OrderStatus };
+      })
+    );
+  };
+
   return (
     <OrderContext.Provider
       value={{
@@ -222,7 +240,8 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
         simulateMpesaPayment,
         dispatchDropOff,
         assignRider,
-        addRider
+        addRider,
+        cancelOrder
       }}
     >
       {children}

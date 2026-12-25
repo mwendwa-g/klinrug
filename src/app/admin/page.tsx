@@ -32,6 +32,7 @@ export default function AdminDashboardPage() {
     markCleanedAndSendPaySms,
     dispatchDropOff,
     assignRider,
+    cancelOrder,
     showToast,
   } = useOrders();
 
@@ -47,10 +48,21 @@ export default function AdminDashboardPage() {
   // Rider assignment dropdown state per order
   const [assigningOrderId, setAssigningOrderId] = useState<string | null>(null);
 
+  // Add New Rider Form State
   const [isAddRiderOpen, setIsAddRiderOpen] = useState(false);
   const [riderName, setRiderName] = useState('');
   const [riderPhoneDigits, setRiderPhoneDigits] = useState('');
   const [riderZone, setRiderZone] = useState('');
+
+  const handleSaveRate = () => {
+    const parsed = parseInt(rateDraft, 10);
+    if (!isNaN(parsed) && parsed > 0) {
+      setCurrentRate(parsed);
+      setIsEditingRate(false);
+    } else {
+      showToast('Enter a valid rate in KES');
+    }
+  };
 
   const handleCreateRider = (e: React.FormEvent) => {
     e.preventDefault();
@@ -70,17 +82,8 @@ export default function AdminDashboardPage() {
     setIsAddRiderOpen(false);
   };
 
-  const handleSaveRate = () => {
-    const parsed = parseInt(rateDraft, 10);
-    if (!isNaN(parsed) && parsed > 0) {
-      setCurrentRate(parsed);
-      setIsEditingRate(false);
-    } else {
-      showToast('Enter a valid rate in KES');
-    }
-  };
-
-  // KPI Metrics
+  // KPI Metrics (excluding cancelled orders from active totals)
+  const activeOrdersCount = orders.filter((o) => o.status !== 'cancelled').length;
   const awaitingCount = orders.filter((o) => o.status === 'awaiting_weigh_in').length;
   const cleaningOrders = orders.filter((o) => o.status === 'weighed_washing');
   const totalCleaningWeight = cleaningOrders.reduce(
@@ -110,9 +113,37 @@ export default function AdminDashboardPage() {
     return found ? found.name : 'Unassigned';
   };
 
-  const renderOrderAction = (order: CarpetOrder, fullWidth = false) => {
+  const canAdminCancel = (status: OrderStatus) =>
+    status === 'awaiting_weigh_in' ||
+    status === 'weighed_washing' ||
+    status === 'payment_due';
+
+  const renderCancelButton = (order: CarpetOrder, fullWidth = false) => {
+    if (!canAdminCancel(order.status)) return null;
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          if (
+            window.confirm(
+              `Are you sure you want to cancel Order #${order.id} for ${order.clientName}?`
+            )
+          ) {
+            cancelOrder(order.id, 'Admin');
+          }
+        }}
+        className={`${
+          fullWidth ? 'py-2.5 px-3 rounded-xl' : 'py-1.5 px-2.5 rounded-lg'
+        } border border-red-200 bg-white hover:bg-red-50 text-red-600 text-xs font-semibold transition-colors cursor-pointer`}
+      >
+        Cancel
+      </button>
+    );
+  };
+
+  const renderPrimaryAction = (order: CarpetOrder, fullWidth = false) => {
     const baseBtn = fullWidth
-      ? 'w-full py-2.5 px-4 rounded-xl text-xs font-bold transition-colors cursor-pointer'
+      ? 'flex-1 py-2.5 px-4 rounded-xl text-xs font-bold transition-colors cursor-pointer'
       : 'py-1.5 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap';
 
     if (order.status === 'awaiting_weigh_in') {
@@ -199,6 +230,14 @@ export default function AdminDashboardPage() {
       );
     }
 
+    if (order.status === 'cancelled') {
+      return (
+        <span className="text-xs font-semibold text-red-600">
+          Cancelled
+        </span>
+      );
+    }
+
     return (
       <span className="text-xs font-semibold text-[#10B981]">
         Completed &bull; Delivered
@@ -206,9 +245,22 @@ export default function AdminDashboardPage() {
     );
   };
 
+  const renderOrderAction = (order: CarpetOrder, fullWidth = false) => {
+    return (
+      <div
+        className={`flex items-center ${
+          fullWidth ? 'w-full gap-2' : 'justify-end gap-2'
+        }`}
+      >
+        {renderPrimaryAction(order, fullWidth)}
+        {renderCancelButton(order, fullWidth)}
+      </div>
+    );
+  };
+
   return (
     <div className="min-h-screen bg-[#F7F9FA] text-[#111827] pb-16">
-      {/* Top Admin Bar (Teal on mobile, White on desktop matching Figma) */}
+      {/* Top Admin Bar */}
       <header className="bg-[#0F4C5C] lg:bg-white text-white lg:text-[#111827] border-b border-[#E5E7EB]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           {/* Left: Brand + ADMIN badge + Desktop Tabs */}
@@ -265,7 +317,6 @@ export default function AdminDashboardPage() {
 
           {/* Right: Inline Rate Editor (Desktop) + New Phone Order Button */}
           <div className="flex items-center gap-3">
-            {/* Desktop Rate Control */}
             <div className="hidden lg:flex items-center gap-2 bg-[#F7F9FA] border border-[#E5E7EB] rounded-xl px-3 py-1.5 text-xs">
               <span className="text-[#6B7280]">Current Rate:</span>
               {isEditingRate ? (
@@ -316,7 +367,7 @@ export default function AdminDashboardPage() {
           </div>
         </div>
 
-        {/* Mobile Sub-Bar: Current Rate + Mobile Tabs */}
+        {/* Mobile Sub-Bar: Current Rate */}
         <div className="lg:hidden bg-white text-[#111827] px-4 py-2.5 border-t border-[#E5E7EB] flex items-center justify-between text-xs">
           <div className="flex items-center gap-1.5">
             <span className="text-[#6B7280]">Current Rate:</span>
@@ -380,14 +431,14 @@ export default function AdminDashboardPage() {
           ))}
         </div>
 
-        {/* 4 KPI Summary Cards (2x2 on mobile, 4-across on desktop) */}
+        {/* 4 KPI Summary Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5 mb-6">
           <div className="bg-white rounded-2xl border border-[#E5E7EB] p-4 sm:p-5 shadow-xs">
             <span className="block text-xs text-[#6B7280] font-medium">
               Today&apos;s Pickups
             </span>
             <p className="font-heading text-xl sm:text-2xl font-extrabold text-[#111827] mt-1">
-              {orders.length} Orders
+              {activeOrdersCount} Orders
             </p>
             <span className="block text-[11px] text-[#6B7280] mt-1">
               {awaitingCount} awaiting weigh-in
@@ -438,7 +489,6 @@ export default function AdminDashboardPage() {
           <div className="bg-white rounded-2xl border border-[#E5E7EB] shadow-xs overflow-hidden">
             {/* Filter Pills & Search Toolbar */}
             <div className="p-4 sm:p-5 border-b border-[#E5E7EB] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-              {/* Status Pills */}
               <div className="flex items-center gap-2 overflow-x-auto pb-1 lg:pb-0">
                 {[
                   { id: 'all', label: `All (${orders.length})` },
@@ -446,6 +496,7 @@ export default function AdminDashboardPage() {
                   { id: 'weighed_washing', label: 'Weighed & Washing' },
                   { id: 'payment_due', label: 'Payment Due' },
                   { id: 'paid_ready', label: 'Paid • Ready for Drop-Off' },
+                  { id: 'cancelled', label: 'Cancelled' },
                 ].map((pill) => (
                   <button
                     key={pill.id}
@@ -590,7 +641,6 @@ export default function AdminDashboardPage() {
         {/* TAB 2: RIDERS & DISPATCH */}
         {mainTab === 'riders' && (
           <div className="space-y-4">
-            {/* Top Action Bar */}
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="font-heading text-base sm:text-lg font-bold text-[#111827]">
@@ -611,7 +661,6 @@ export default function AdminDashboardPage() {
               </button>
             </div>
 
-            {/* Collapsible Add Rider Form Card */}
             {isAddRiderOpen && (
               <form
                 onSubmit={handleCreateRider}
@@ -693,11 +742,13 @@ export default function AdminDashboardPage() {
               </form>
             )}
 
-            {/* Riders Grid */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {riders.map((rider) => {
                 const riderOrders = orders.filter(
-                  (o) => o.assignedRiderId === rider.id && o.status !== 'delivered'
+                  (o) =>
+                    o.assignedRiderId === rider.id &&
+                    o.status !== 'delivered' &&
+                    o.status !== 'cancelled'
                 );
                 return (
                   <div

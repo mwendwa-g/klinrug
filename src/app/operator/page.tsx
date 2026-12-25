@@ -81,7 +81,9 @@ export default function OperatorFieldPage() {
     return rider ? rider.name.split(' ')[0] : 'Unassigned';
   };
 
-  const totalTodayJobs = orders.filter((o) => o.status !== 'delivered').length;
+  const totalTodayJobs = orders.filter(
+    (o) => o.status !== 'delivered' && o.status !== 'cancelled'
+  ).length;
 
   return (
     <div className="min-h-screen bg-[#F7F9FA] text-[#111827] pb-14">
