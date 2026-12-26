@@ -70,6 +70,19 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
     refreshData();
   }, [refreshData]);
 
+  useEffect(() => {
+    refreshData();
+
+    // Auto-sync live orders, riders, and logs every 4s when tab is active
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        refreshData();
+      }
+    }, 4000);
+
+    return () => clearInterval(interval);
+  }, [refreshData]);
+
   const setCurrentRate = async (newRate: number) => {
     if (newRate <= 0) return;
     setCurrentRateState(newRate);

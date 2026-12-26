@@ -7,6 +7,7 @@ import { StatusBadge } from '@/components/StatusBadge';
 import { NewOrderModal } from '@/components/NewOrderModal';
 import { LogoutButton } from '@/components/LogoutButton'
 import { CarpetOrder, OrderStatus } from '@/types/klinrug';
+import { ChangePasswordModal } from '@/components/ChangePasswordModal';
 import {
   Plus,
   Search,
@@ -17,6 +18,7 @@ import {
   Truck,
   Edit3,
   Check,
+  KeyRound
 } from 'lucide-react';
 
 type AdminMainTab = 'orders' | 'riders' | 'logs';
@@ -41,6 +43,7 @@ export default function AdminDashboardPage() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [isNewOrderOpen, setIsNewOrderOpen] = useState(false);
+  const [isPasswordOpen, setIsPasswordOpen] = useState(false);
 
   // Inline Rate Editor State
   const [isEditingRate, setIsEditingRate] = useState(false);
@@ -356,6 +359,15 @@ export default function AdminDashboardPage() {
               )}
             </div>
 
+            <button
+              type="button"
+              onClick={() => setIsPasswordOpen(true)}
+              title="Change Password"
+              className="inline-flex items-center justify-center rounded-xl border border-[#E5E7EB] bg-white hover:bg-gray-50 p-2 text-[#6B7280] hover:text-[#111827] transition-colors cursor-pointer"
+            >
+              <KeyRound className="w-3.5 h-3.5" />
+            </button>
+
             <LogoutButton light />
 
             <button
@@ -482,7 +494,7 @@ export default function AdminDashboardPage() {
               <p className="font-heading text-xl sm:text-2xl font-extrabold text-[#111827]">
                 KES {todaysRevenue.toLocaleString()}
               </p>
-              <span className="text-[11px] font-bold text-[#10B981]">+18%</span>
+              <span className="text-[11px] font-bold text-[#10B981]">+</span>
             </div>
           </div>
         </div>
@@ -857,6 +869,12 @@ export default function AdminDashboardPage() {
         onClose={() => setIsNewOrderOpen(false)}
         sourceRole="admin"
       />
+
+      <ChangePasswordModal
+        isOpen={isPasswordOpen}
+        onClose={() => setIsPasswordOpen(false)}
+      />
+
     </div>
   );
 }

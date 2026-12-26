@@ -69,7 +69,7 @@ function TrackerContent() {
             Order #{orderId} Not Found
           </h1>
           <p className="text-sm text-[#6B7280] mt-2">
-            We couldn&apos;t find an active order with that ID. Try booking a new pickup or checking #KR-1042.
+            We couldn&apos;t find an active order with that ID. Try booking a new pickup.
           </p>
           <div className="mt-6 flex flex-col sm:flex-row gap-3 justify-center">
             <Link

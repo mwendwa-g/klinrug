@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useOrders } from '@/context/OrderContext';
 import { LogoutButton } from '@/components/LogoutButton';
 import { NewOrderModal } from '@/components/NewOrderModal';
+import { ChangePasswordModal } from '@/components/ChangePasswordModal';
 import {
   Calendar,
   Phone,
@@ -17,6 +18,7 @@ import {
   ChevronLeft,
   Scale,
   Plus,
+  KeyRound
 } from 'lucide-react';
 
 const DELIVERY_SLOTS = [
@@ -44,6 +46,7 @@ export default function OperatorFieldPage() {
 
   const [currentStaff, setCurrentStaff] = useState<LoggedInStaff | null>(null);
   const [isNewOrderOpen, setIsNewOrderOpen] = useState(false);
+  const [isPasswordOpen, setIsPasswordOpen] = useState(false);
 
   useEffect(() => {
     fetch('/api/auth/me')
@@ -137,6 +140,15 @@ export default function OperatorFieldPage() {
               <Calendar className="w-3.5 h-3.5 text-[#0F4C5C]" />
               <span>My Jobs: {totalTodayJobs}</span>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setIsPasswordOpen(true)}
+              title="Change Password"
+              className="inline-flex items-center justify-center rounded-xl border border-[#E5E7EB] bg-white hover:bg-gray-50 p-2 text-[#6B7280] hover:text-[#111827] transition-colors cursor-pointer"
+            >
+              <KeyRound className="w-3.5 h-3.5" />
+            </button>
 
             <LogoutButton />
           </div>
@@ -444,6 +456,12 @@ export default function OperatorFieldPage() {
         onClose={() => setIsNewOrderOpen(false)}
         sourceRole="operator"
       />
+
+      <ChangePasswordModal
+        isOpen={isPasswordOpen}
+        onClose={() => setIsPasswordOpen(false)}
+      />
+
     </div>
   );
 }

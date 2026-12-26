@@ -3,12 +3,13 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Lock, Loader2, ShieldCheck, Truck } from 'lucide-react';
+import { Lock, Loader2, Eye, EyeOff } from 'lucide-react';
 
 export default function StaffLoginPage() {
   const router = useRouter();
   const [phoneDigits, setPhoneDigits] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -30,7 +31,7 @@ export default function StaffLoginPage() {
 
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || 'Login failed');
+        setError(data.error || 'Invalid phone number or password');
         return;
       }
 
@@ -88,14 +89,28 @@ export default function StaffLoginPage() {
             <label className="block text-[11px] font-bold uppercase tracking-wider text-[#6B7280] mb-1.5">
               PASSWORD
             </label>
-            <input
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              className="w-full rounded-xl bg-[#F7F9FA] border border-[#E5E7EB] focus:border-[#0F4C5C] focus:bg-white px-3.5 py-3 text-sm text-[#111827] outline-none"
-            />
+            <div className="flex items-center rounded-xl bg-[#F7F9FA] border border-[#E5E7EB] focus-within:border-[#0F4C5C] focus-within:bg-white px-3.5 py-3">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter your password"
+                className="w-full bg-transparent text-sm text-[#111827] outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="text-gray-400 hover:text-[#111827] pl-2 transition-colors cursor-pointer"
+              >
+                {showPassword ? (
+                  <EyeOff className="w-4 h-4" />
+                ) : (
+                  <Eye className="w-4 h-4" />
+                )}
+              </button>
+            </div>
           </div>
 
           <button
@@ -111,51 +126,6 @@ export default function StaffLoginPage() {
             <span>{isLoading ? 'SIGNING IN...' : 'SIGN IN TO PORTAL'}</span>
           </button>
         </form>
-
-        {/* Staff Account Quick Fillers */}
-        <div className="mt-6 pt-5 border-t border-[#E5E7EB]">
-          <span className="block text-[10px] font-bold uppercase tracking-wider text-[#6B7280] mb-2.5 text-center">
-            STAFF ACCOUNTS
-          </span>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setError(null);
-                setPhoneDigits('700 100 200');
-                setPassword('admin123');
-              }}
-              className="flex items-center justify-center gap-1.5 rounded-xl border border-[#E5E7EB] hover:bg-[#F7F9FA] py-2 px-2.5 text-xs font-semibold text-[#0F4C5C] cursor-pointer"
-            >
-              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-              <span>Admin</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setError(null);
-                setPhoneDigits('722 410 892');
-                setPassword('rider123');
-              }}
-              className="flex items-center justify-center gap-1.5 rounded-xl border border-[#E5E7EB] hover:bg-[#F7F9FA] py-2 px-2.5 text-xs font-semibold text-[#B4781E] cursor-pointer"
-            >
-              <Truck className="w-3.5 h-3.5 shrink-0" />
-              <span>David (R-01)</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setError(null);
-                setPhoneDigits('714 883 210');
-                setPassword('rider123');
-              }}
-              className="flex items-center justify-center gap-1.5 rounded-xl border border-[#E5E7EB] hover:bg-[#F7F9FA] py-2 px-2.5 text-xs font-semibold text-[#B4781E] cursor-pointer"
-            >
-              <Truck className="w-3.5 h-3.5 shrink-0" />
-              <span>Brian (R-02)</span>
-            </button>
-          </div>
-        </div>
       </div>
     </div>
   );
