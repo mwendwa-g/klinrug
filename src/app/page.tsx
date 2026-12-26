@@ -31,15 +31,44 @@ export default function ClientBookingPage() {
   const [lookupId, setLookupId] = useState('');
 
   const handleUseGps = () => {
+    if (!navigator.geolocation) {
+      showToast('GPS is not supported by your browser—enter estate below');
+      return;
+    }
+
     setIsLocating(true);
-    setTimeout(() => {
-      const randomPin =
-        SIMULATED_GPS_PINS[Math.floor(Math.random() * SIMULATED_GPS_PINS.length)];
-      setLocation(randomPin);
-      setGpsUsed(true);
-      setIsLocating(false);
-      showToast(`GPS Pin locked: ${randomPin}`);
-    }, 550);
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        const { latitude, longitude } = position.coords;
+        try {
+          // Free OpenStreetMap reverse-geocoding for readable estate/road name
+          const res = await fetch(
+            `https://openstreetmap.org{latitude}&lon=${longitude}`
+          );
+          const geo = await res.json();
+          const area =
+            geo?.address?.suburb ||
+            geo?.address?.neighbourhood ||
+            geo?.address?.road ||
+            geo?.address?.town ||
+            `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
+          setLocation(`${area} (GPS Verified)`);
+          setGpsUsed(true);
+          showToast(`GPS Pin locked: ${area}`);
+        } catch {
+          setLocation(`GPS: ${latitude.toFixed(5)}, ${longitude.toFixed(5)}`);
+          setGpsUsed(true);
+          showToast('GPS coordinates captured');
+        } finally {
+          setIsLocating(false);
+        }
+      },
+      () => {
+        setIsLocating(false);
+        showToast('Location permission denied—type your estate/landmark below');
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
   };
 
   const handleSubmit = async (e: React.FormEvent) => {

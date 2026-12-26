@@ -21,7 +21,7 @@ function TrackerContent() {
     : params.orderId || 'KR-1042';
   const orderId = decodeURIComponent(rawOrderId).toUpperCase();
 
-  const { orders, isLoading, simulateMpesaPayment, cancelOrder } = useOrders();
+  const { orders, isLoading, refreshData, simulateMpesaPayment, cancelOrder } = useOrders();
   const order = orders.find((o) => o.id.toUpperCase() === orderId);
 
   // Editable M-Pesa Phone State
@@ -34,6 +34,16 @@ function TrackerContent() {
       setMpesaPhone(order.clientPhone);
     }
   }, [order?.clientPhone]);
+
+  // Automatically poll for Safaricom Daraja callback while awaiting payment
+  useEffect(() => {
+    if (order?.status !== 'payment_due') return;
+    const interval = setInterval(() => {
+      refreshData();
+    }, 3500);
+    return () => clearInterval(interval);
+  }, [order?.status, refreshData]);
+
 
   if (isLoading && !order) {
     return (
