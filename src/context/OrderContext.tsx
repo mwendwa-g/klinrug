@@ -1,8 +1,7 @@
 'use client';
 
-import React, { createContext, useContext, useState } from 'react';
-import { CarpetOrder, Rider, ActivityLog, OrderStatus } from '@/types/klinrug';
-import { INITIAL_ORDERS, INITIAL_RIDERS, INITIAL_LOGS } from '@/data/mockData';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { CarpetOrder, Rider, ActivityLog } from '@/types/klinrug';
 
 interface CreateOrderInput {
   clientName: string;
@@ -15,30 +14,33 @@ interface CreateOrderInput {
 }
 
 interface OrderContextType {
+  isLoading: boolean;
   orders: CarpetOrder[];
   riders: Rider[];
   logs: ActivityLog[];
   currentRate: number;
   toastMessage: string | null;
-  setCurrentRate: (newRate: number) => void;
+  refreshData: () => Promise<void>;
+  setCurrentRate: (newRate: number) => Promise<void>;
   showToast: (msg: string) => void;
-  createOrder: (input: CreateOrderInput) => CarpetOrder;
-  addRider: (input: { name: string; phone: string; zone: string }) => Rider;
-  recordWeightAndQuote: (orderId: string, weightKg: number, estimatedDelivery: string) => void;
-  markCleanedAndSendPaySms: (orderId: string) => void;
+  createOrder: (input: CreateOrderInput) => Promise<CarpetOrder>;
+  addRider: (input: { name: string; phone: string; zone: string }) => Promise<void>;
+  recordWeightAndQuote: (orderId: string, weightKg: number, estimatedDelivery: string) => Promise<void>;
+  markCleanedAndSendPaySms: (orderId: string) => Promise<void>;
   simulateMpesaPayment: (orderId: string, phone: string) => Promise<void>;
-  dispatchDropOff: (orderId: string) => void;
-  assignRider: (orderId: string, riderId: string) => void;
-  cancelOrder: (orderId: string, cancelledBy?: 'Client' | 'Admin') => void;
+  dispatchDropOff: (orderId: string) => Promise<void>;
+  assignRider: (orderId: string, riderId: string) => Promise<void>;
+  cancelOrder: (orderId: string, cancelledBy?: 'Client' | 'Admin') => Promise<void>;
 }
 
 const OrderContext = createContext<OrderContextType | undefined>(undefined);
 
 export function OrderProvider({ children }: { children: React.ReactNode }) {
-  const [orders, setOrders] = useState<CarpetOrder[]>(INITIAL_ORDERS);
-  const [riders, setRiders] = useState<Rider[]>(INITIAL_RIDERS);
-  const [logs, setLogs] = useState<ActivityLog[]>(INITIAL_LOGS);
+  const [orders, setOrders] = useState<CarpetOrder[]>([]);
+  const [riders, setRiders] = useState<Rider[]>([]);
+  const [logs, setLogs] = useState<ActivityLog[]>([]);
   const [currentRate, setCurrentRateState] = useState<number>(250);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -48,180 +50,145 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
     }, 4000);
   };
 
-  const getNowTime = () =>
-    new Date().toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit' });
+  const refreshData = useCallback(async () => {
+    try {
+      const res = await fetch('/api/orders', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.orders) setOrders(data.orders);
+      if (data.riders) setRiders(data.riders);
+      if (data.logs) setLogs(data.logs);
+      if (data.currentRate) setCurrentRateState(data.currentRate);
+    } catch (err) {
+      console.error('Failed to refresh data:', err);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
 
-  const setCurrentRate = (newRate: number) => {
-    if (newRate > 0) {
-      setCurrentRateState(newRate);
-      showToast(`Rate updated to KES ${newRate}/kg for all new orders`);
+  useEffect(() => {
+    refreshData();
+  }, [refreshData]);
+
+  const setCurrentRate = async (newRate: number) => {
+    if (newRate <= 0) return;
+    setCurrentRateState(newRate);
+    await fetch('/api/settings/rate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rate: newRate }),
+    });
+    showToast(`Rate updated to KES ${newRate}/kg for all new orders`);
+  };
+
+    const createOrder = async (input: CreateOrderInput): Promise<CarpetOrder> => {
+    const res = await fetch('/api/orders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.order) {
+      showToast(data.error || 'Failed to create order');
+      throw new Error(data.error || 'Failed to create order');
+    }
+    await refreshData();
+    showToast(`Order #${data.order.id} created & confirmation SMS sent`);
+    return data.order;
+  };
+
+  const addRider = async (input: { name: string; phone: string; zone: string }) => {
+    const res = await fetch('/api/riders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+    if (res.ok) {
+      await refreshData();
+      showToast(`Rider ${input.name} saved (default password: rider123)`);
+    } else {
+      showToast('Could not add rider—check if phone already exists');
     }
   };
 
-  const addLog = (entry: Omit<ActivityLog, 'id' | 'timestamp'>) => {
-    const uniqueSuffix = Math.random().toString(36).substring(2, 7);
-    setLogs((prev) => [
-      { ...entry, id: `LOG-${Date.now()}-${uniqueSuffix}`, timestamp: getNowTime() },
-      ...prev,
-    ]);
-  };
-
-  const createOrder = (input: CreateOrderInput): CarpetOrder => {
-    const nextNum = 1042 + orders.length;
-    const newOrder: CarpetOrder = {
-      id: `KR-${nextNum}`,
-      clientName: input.clientName,
-      clientPhone: input.clientPhone,
-      location: input.location,
-      landmark: input.landmark,
-      carpetCount: input.carpetCount,
-      pickupWindow: input.pickupWindow || 'Today, Within 2 Hours',
-      status: 'awaiting_weigh_in',
-      ratePerKg: currentRate, // Locked at current rate
-      assignedRiderId: input.assignedRiderId,
-      createdAt: getNowTime(),
-    };
-
-    setOrders((prev) => [newOrder, ...prev]);
-    addLog({
-      type: 'SMS',
-      orderId: newOrder.id,
-      phone: newOrder.clientPhone,
-      summary: `Pickup booked (${newOrder.carpetCount} carpet(s)) @ KES ${newOrder.ratePerKg}/kg. Rider on the way!`,
-      status: 'Delivered',
-    });
-    showToast(`Order #${newOrder.id} created & confirmation SMS sent`);
-    return newOrder;
-  };
-
-  const recordWeightAndQuote = (
+  const recordWeightAndQuote = async (
     orderId: string,
     weightKg: number,
     estimatedDelivery: string
   ) => {
-    setOrders((prev) =>
-      prev.map((order) => {
-        if (order.id !== orderId) return order;
-        const totalAmount = Math.round(weightKg * order.ratePerKg);
-        addLog({
-          type: 'SMS',
-          orderId,
-          phone: order.clientPhone,
-          summary: `Weighed at ${weightKg} kg @ KES ${order.ratePerKg}/kg. Total: KES ${totalAmount.toLocaleString()}. Deep wash started.`,
-          status: 'Delivered',
-        });
-        showToast(`Saved ${weightKg} kg & sent SMS quote (KES ${totalAmount.toLocaleString()})`);
-        return {
-          ...order,
-          weightKg,
-          totalAmount,
-          estimatedDelivery,
-          status: 'weighed_washing' as OrderStatus,
-        };
-      })
-    );
+    await fetch(`/api/orders/${orderId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'weigh', weightKg, estimatedDelivery }),
+    });
+    await refreshData();
+    showToast(`Saved ${weightKg} kg & sent SMS quote`);
   };
 
-  const markCleanedAndSendPaySms = (orderId: string) => {
-    setOrders((prev) =>
-      prev.map((order) => {
-        if (order.id !== orderId) return order;
-        const total = order.totalAmount || 0;
-        addLog({
-          type: 'SMS',
-          orderId,
-          phone: order.clientPhone,
-          summary: `Carpets clean & dry! Pay KES ${total.toLocaleString()} via M-Pesa to unlock free drop-off.`,
-          status: 'Delivered',
-        });
-        showToast(`Payment SMS sent to ${order.clientPhone}`);
-        return { ...order, status: 'payment_due' as OrderStatus };
-      })
-    );
+  const markCleanedAndSendPaySms = async (orderId: string) => {
+    await fetch(`/api/orders/${orderId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'mark_cleaned' }),
+    });
+    await refreshData();
+    showToast(`Payment SMS triggered for #${orderId}`);
   };
 
-  const simulateMpesaPayment = async (orderId: string, phone: string) => {
-    await new Promise((resolve) => setTimeout(resolve, 1800));
-    const receipt = `SLK${Math.random().toString(36).substring(2, 9).toUpperCase()}`;
+    const simulateMpesaPayment = async (orderId: string, phone: string) => {
+    try {
+      const res = await fetch('/api/mpesa/stkpush', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId, phone }),
+      });
 
-    setOrders((prev) =>
-      prev.map((order) => {
-        if (order.id !== orderId) return order;
-        const amount = order.totalAmount || 0;
-        addLog({
-          type: 'MPESA',
-          orderId,
-          phone,
-          summary: `M-Pesa Express Confirmed (Ref: ${receipt})`,
-          amount,
-          status: 'Confirmed',
-        });
-        showToast(`M-Pesa payment of KES ${amount.toLocaleString()} confirmed!`);
-        return {
-          ...order,
-          clientPhone: phone,
-          status: 'paid_ready' as OrderStatus,
-          mpesaReceipt: receipt,
-        };
-      })
-    );
+      const data = await res.json();
+
+      if (!res.ok) {
+        showToast(data.error || 'M-Pesa STK Push failed');
+        return;
+      }
+
+      await refreshData();
+      showToast(data.message || `M-Pesa PIN prompt sent to ${phone}`);
+    } catch {
+      showToast('Network error initiating M-Pesa payment');
+    }
   };
 
-  const dispatchDropOff = (orderId: string) => {
-    setOrders((prev) =>
-      prev.map((order) => {
-        if (order.id !== orderId) return order;
-        addLog({
-          type: 'SMS',
-          orderId,
-          phone: order.clientPhone,
-          summary: `Your freshly cleaned carpets are out for FREE doorstep delivery!`,
-          status: 'Delivered',
-        });
-        showToast(`Order #${orderId} dispatched for delivery`);
-        return { ...order, status: 'delivered' as OrderStatus };
-      })
-    );
+
+  const dispatchDropOff = async (orderId: string) => {
+    await fetch(`/api/orders/${orderId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'dispatch' }),
+    });
+    await refreshData();
+    showToast(`Order #${orderId} dispatched for delivery`);
   };
 
-  const assignRider = (orderId: string, riderId: string) => {
-    const rider = riders.find((r) => r.id === riderId);
-    setOrders((prev) =>
-      prev.map((o) => (o.id === orderId ? { ...o, assignedRiderId: riderId } : o))
-    );
-    if (rider) showToast(`Assigned ${rider.name} to #${orderId}`);
+  const assignRider = async (orderId: string, riderId: string) => {
+    await fetch(`/api/orders/${orderId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'assign_rider', riderId }),
+    });
+    await refreshData();
+    showToast(`Rider assigned to #${orderId}`);
   };
 
-  const addRider = (input: { name: string; phone: string; zone: string }): Rider => {
-    const nextNum = String(riders.length + 1).padStart(2, '0');
-    const newRider: Rider = {
-      id: `R-${nextNum}`,
-      name: input.name,
-      phone: input.phone,
-      zone: input.zone,
-      activeJobs: 0,
-      status: 'Available',
-    };
-    setRiders((prev) => [...prev, newRider]);
-    showToast(`Rider ${newRider.name} added to dispatch roster`);
-    return newRider;
-  };
-
-  const cancelOrder = (orderId: string, cancelledBy: 'Client' | 'Admin' = 'Admin') => {
-    setOrders((prev) =>
-      prev.map((order) => {
-        if (order.id !== orderId) return order;
-        addLog({
-          type: 'SMS',
-          orderId,
-          phone: order.clientPhone,
-          summary: `Order #${orderId} cancelled by ${cancelledBy}. No charges applied.`,
-          status: 'Delivered',
-        });
-        showToast(`Order #${orderId} has been cancelled`);
-        return { ...order, status: 'cancelled' as OrderStatus };
-      })
-    );
+  const cancelOrder = async (
+    orderId: string,
+    cancelledBy: 'Client' | 'Admin' = 'Admin'
+  ) => {
+    await fetch(`/api/orders/${orderId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'cancel', cancelledBy }),
+    });
+    await refreshData();
+    showToast(`Order #${orderId} cancelled`);
   };
 
   return (
@@ -232,16 +199,18 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
         logs,
         currentRate,
         toastMessage,
+        refreshData,
         setCurrentRate,
         showToast,
         createOrder,
+        addRider,
         recordWeightAndQuote,
         markCleanedAndSendPaySms,
         simulateMpesaPayment,
         dispatchDropOff,
         assignRider,
-        addRider,
-        cancelOrder
+        cancelOrder,
+        isLoading
       }}
     >
       {children}

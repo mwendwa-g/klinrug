@@ -21,7 +21,7 @@ function TrackerContent() {
     : params.orderId || 'KR-1042';
   const orderId = decodeURIComponent(rawOrderId).toUpperCase();
 
-  const { orders, simulateMpesaPayment, cancelOrder } = useOrders();
+  const { orders, isLoading, simulateMpesaPayment, cancelOrder } = useOrders();
   const order = orders.find((o) => o.id.toUpperCase() === orderId);
 
   // Editable M-Pesa Phone State
@@ -34,6 +34,22 @@ function TrackerContent() {
       setMpesaPhone(order.clientPhone);
     }
   }, [order?.clientPhone]);
+
+  if (isLoading && !order) {
+    return (
+      <div className="min-h-screen bg-[#F7F9FA] flex flex-col items-center justify-center p-6">
+        <div className="bg-white rounded-2xl border border-[#E5E7EB] p-8 max-w-md w-full text-center shadow-xs space-y-3">
+          <Loader2 className="w-7 h-7 text-[#0F4C5C] animate-spin mx-auto" />
+          <p className="font-heading text-base font-bold text-[#111827]">
+            Loading Order #{orderId}...
+          </p>
+          <p className="text-xs text-[#6B7280]">
+            Fetching live status and weigh-in details
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   if (!order) {
     return (

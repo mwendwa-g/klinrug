@@ -15,7 +15,7 @@ const SIMULATED_GPS_PINS = [
 
 export default function ClientBookingPage() {
   const router = useRouter();
-  const { currentRate, createOrder, showToast, orders } = useOrders();
+  const { currentRate, createOrder, showToast } = useOrders();
 
   // Booking Form State
   const [clientName, setClientName] = useState('');
@@ -42,7 +42,7 @@ export default function ClientBookingPage() {
     }, 550);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!clientName.trim() || !phoneDigits.trim()) {
       showToast('Please enter your name and phone number');
@@ -52,7 +52,7 @@ export default function ClientBookingPage() {
     const formattedPhone = `+254 ${phoneDigits.replace(/^\+?254\s*/, '').trim()}`;
     const finalLocation = location.trim() || 'Nairobi, Kilimani Area';
 
-    const newOrder = createOrder({
+    const newOrder = await createOrder({
       clientName: clientName.trim(),
       clientPhone: formattedPhone,
       location: finalLocation,
@@ -350,25 +350,6 @@ export default function ClientBookingPage() {
                 View Live Status
               </button>
             </form>
-
-            {/* Quick Demo Jump Links */}
-            <div className="mt-4 pt-3 border-t border-[#E5E7EB]">
-              <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#6B7280] mb-2">
-                Active Demo Orders:
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                {orders.slice(0, 4).map((o) => (
-                  <button
-                    key={o.id}
-                    type="button"
-                    onClick={() => router.push(`/track/${o.id}`)}
-                    className="text-xs px-2.5 py-1 rounded-md bg-[#F7F9FA] hover:bg-gray-200 font-medium text-[#0F4C5C] cursor-pointer"
-                  >
-                    #{o.id}
-                  </button>
-                ))}
-              </div>
-            </div>
           </div>
         </div>
       )}

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useOrders } from '@/context/OrderContext';
 import { StatusBadge } from '@/components/StatusBadge';
 import { NewOrderModal } from '@/components/NewOrderModal';
+import { LogoutButton } from '@/components/LogoutButton'
 import { CarpetOrder, OrderStatus } from '@/types/klinrug';
 import {
   Plus,
@@ -209,7 +210,7 @@ export default function AdminDashboardPage() {
         <button
           type="button"
           onClick={() =>
-            showToast(`M-Pesa payment reminder resent to ${order.clientPhone}`)
+            markCleanedAndSendPaySms(order.id)
           }
           className={`${baseBtn} border border-[#E5E7EB] bg-white hover:bg-gray-50 text-[#0F4C5C]`}
         >
@@ -354,6 +355,8 @@ export default function AdminDashboardPage() {
                 </>
               )}
             </div>
+
+            <LogoutButton light />
 
             <button
               type="button"

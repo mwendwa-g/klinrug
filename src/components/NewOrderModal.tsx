@@ -29,11 +29,11 @@ export function NewOrderModal({
   const [landmark, setLandmark] = useState('');
   const [carpetCount, setCarpetCount] = useState(2);
   const [pickupWindow, setPickupWindow] = useState(PICKUP_WINDOWS[0].desktopLabel);
-  const [assignedRiderId, setAssignedRiderId] = useState(riders[0]?.id || 'R-01');
+  const [assignedRiderId, setAssignedRiderId] = useState('');
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!clientName.trim() || !phoneDigits.trim() || !location.trim()) {
       showToast('Please fill in client name, phone, and estate/location');
@@ -42,7 +42,7 @@ export function NewOrderModal({
 
     const formattedPhone = `+254 ${phoneDigits.replace(/^\+?254\s*/, '').trim()}`;
 
-    createOrder({
+    await createOrder({
       clientName: clientName.trim(),
       clientPhone: formattedPhone,
       location: location.trim(),

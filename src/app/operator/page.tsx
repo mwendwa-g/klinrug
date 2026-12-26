@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useOrders } from '@/context/OrderContext';
+import { LogoutButton } from '@/components/LogoutButton';
 import { NewOrderModal } from '@/components/NewOrderModal';
 import {
   Calendar,
@@ -15,7 +16,7 @@ import {
   ChevronRight,
   ChevronLeft,
   Scale,
-  Plus
+  Plus,
 } from 'lucide-react';
 
 const DELIVERY_SLOTS = [
@@ -24,6 +25,13 @@ const DELIVERY_SLOTS = [
   'Tomorrow, 10:00 AM – 12:00 PM',
   'Tomorrow, 2:00 PM – 4:00 PM',
 ];
+
+interface LoggedInStaff {
+  id: string;
+  name: string;
+  phone: string;
+  role: 'ADMIN' | 'OPERATOR';
+}
 
 export default function OperatorFieldPage() {
   const {
@@ -34,24 +42,37 @@ export default function OperatorFieldPage() {
     showToast,
   } = useOrders();
 
-  // Filter jobs by stage
-  const awaitingJobs = orders.filter((o) => o.status === 'awaiting_weigh_in');
-  const queueJobs = orders.filter(
+  const [currentStaff, setCurrentStaff] = useState<LoggedInStaff | null>(null);
+  const [isNewOrderOpen, setIsNewOrderOpen] = useState(false);
+
+  useEffect(() => {
+    fetch('/api/auth/me')
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.user) setCurrentStaff(data.user);
+      })
+      .catch(() => {});
+  }, []);
+
+  // Filter orders strictly to the logged-in rider (Admins see all if viewing)
+  const myOrders =
+    currentStaff && currentStaff.role === 'OPERATOR'
+      ? orders.filter((o) => o.assignedRiderId === currentStaff.id)
+      : orders;
+
+  const awaitingJobs = myOrders.filter((o) => o.status === 'awaiting_weigh_in');
+  const queueJobs = myOrders.filter(
     (o) =>
       o.status === 'weighed_washing' ||
       o.status === 'payment_due' ||
       o.status === 'paid_ready'
   );
 
-  const [isNewOrderOpen, setIsNewOrderOpen] = useState(false);
-
-  // Active pickup index (in case there are multiple awaiting weigh-in jobs)
   const [selectedIndex, setSelectedIndex] = useState(0);
   const safeIndex =
     awaitingJobs.length > 0 ? Math.min(selectedIndex, awaitingJobs.length - 1) : 0;
   const activeJob = awaitingJobs[safeIndex];
 
-  // Scale & delivery form state
   const [weightInput, setWeightInput] = useState('6.5');
   const [deliveryWindow, setDeliveryWindow] = useState(DELIVERY_SLOTS[0]);
 
@@ -66,14 +87,14 @@ export default function OperatorFieldPage() {
     ? Math.round(validWeight * activeJob.ratePerKg)
     : 0;
 
-  const handleSaveWeight = (e: React.FormEvent) => {
+  const handleSaveWeight = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeJob) return;
     if (validWeight <= 0) {
       showToast('Enter a valid carpet weight in kg');
       return;
     }
-    recordWeightAndQuote(activeJob.id, validWeight, deliveryWindow);
+    await recordWeightAndQuote(activeJob.id, validWeight, deliveryWindow);
   };
 
   const getRiderName = (riderId?: string) => {
@@ -81,7 +102,7 @@ export default function OperatorFieldPage() {
     return rider ? rider.name.split(' ')[0] : 'Unassigned';
   };
 
-  const totalTodayJobs = orders.filter(
+  const totalTodayJobs = myOrders.filter(
     (o) => o.status !== 'delivered' && o.status !== 'cancelled'
   ).length;
 
@@ -89,20 +110,20 @@ export default function OperatorFieldPage() {
     <div className="min-h-screen bg-[#F7F9FA] text-[#111827] pb-14">
       {/* Top Operator Header */}
       <header className="bg-white border-b border-[#E5E7EB]">
-        <div className="max-w-md lg:max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
+        <div className="max-w-md lg:max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
             <Link
               href="/"
-              className="font-heading text-xl sm:text-2xl font-extrabold tracking-tight text-[#0F4C5C]"
+              className="font-heading text-xl sm:text-2xl font-extrabold tracking-tight text-[#0F4C5C] shrink-0"
             >
               KlinRug
             </Link>
-            <span className="bg-[#E09F3E]/20 text-[#B4781E] text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full">
-              OPERATOR
+            <span className="bg-[#E09F3E]/20 text-[#B4781E] text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full truncate">
+              {currentStaff ? currentStaff.name.split(' ')[0] : 'OPERATOR'}
             </span>
           </div>
 
-                    <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setIsNewOrderOpen(true)}
@@ -112,22 +133,23 @@ export default function OperatorFieldPage() {
               <span>New Order</span>
             </button>
 
-            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[#E5E7EB] bg-white text-xs font-semibold text-[#111827]">
+            <div className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[#E5E7EB] bg-white text-xs font-semibold text-[#111827]">
               <Calendar className="w-3.5 h-3.5 text-[#0F4C5C]" />
-              <span>Today: {totalTodayJobs} Jobs</span>
+              <span>My Jobs: {totalTodayJobs}</span>
             </div>
+
+            <LogoutButton />
           </div>
         </div>
       </header>
 
-      {/* Main Content: Single column on mobile/tablet (max-w-md), 2-column workstation on desktop */}
+      {/* Main Content */}
       <div className="max-w-md lg:max-w-5xl mx-auto px-4 sm:px-6 pt-5 sm:pt-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
           {/* LEFT COLUMN: Current Pickup & Digital Scale Input */}
           <div className="lg:col-span-6">
             {activeJob ? (
               <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 sm:p-6 shadow-xs">
-                {/* Card Top Meta Row */}
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-[#6B7280]">
@@ -171,12 +193,10 @@ export default function OperatorFieldPage() {
                   </span>
                 </div>
 
-                {/* Order ID */}
                 <h1 className="font-heading text-xl font-extrabold text-[#111827] mt-0.5">
                   #{activeJob.id}
                 </h1>
 
-                {/* Client Name, Phone & Call Circle Button */}
                 <div className="mt-4 flex items-center justify-between gap-3">
                   <div>
                     <p className="text-base font-bold text-[#111827]">
@@ -199,7 +219,6 @@ export default function OperatorFieldPage() {
                   </a>
                 </div>
 
-                {/* Location & Open Maps Pin Sub-card */}
                 <div className="mt-4 rounded-xl bg-[#F7F9FA] p-3.5 flex items-center justify-between gap-3">
                   <div className="flex items-start gap-2.5 min-w-0">
                     <MapPin className="w-4 h-4 text-[#0F4C5C] shrink-0 mt-0.5" />
@@ -214,23 +233,22 @@ export default function OperatorFieldPage() {
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() =>
-                      showToast(`Opening Google Maps pin for ${activeJob.location}`)
-                    }
-                    className="shrink-0 rounded-xl border border-[#111827] bg-white hover:bg-gray-50 px-3 py-2 text-[11px] font-bold text-[#111827] leading-tight text-center transition-colors cursor-pointer"
+                  <a
+                    href={`https://google.com{encodeURIComponent(
+                      activeJob.location + ', Nairobi'
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="shrink-0 rounded-xl border border-[#111827] bg-white hover:bg-gray-50 px-3 py-2 text-[11px] font-bold text-[#111827] leading-tight text-center transition-colors"
                   >
                     Open Maps
                     <br />
                     Pin
-                  </button>
+                  </a>
                 </div>
 
-                {/* Digital Scale Form */}
                 <form onSubmit={handleSaveWeight} className="mt-5">
                   <div className="rounded-xl bg-[#F7F9FA] p-4 space-y-4">
-                    {/* Measured Scale Weight Input */}
                     <div>
                       <label
                         htmlFor="scale-weight"
@@ -257,7 +275,6 @@ export default function OperatorFieldPage() {
                       </div>
                     </div>
 
-                    {/* Live Rate & Total Quote Calculation */}
                     <div className="flex items-end justify-between pt-1">
                       <span className="text-xs text-[#6B7280]">
                         Rate:{' '}
@@ -276,7 +293,6 @@ export default function OperatorFieldPage() {
                       </div>
                     </div>
 
-                    {/* Estimated Delivery Time Selector */}
                     <div>
                       <label
                         htmlFor="delivery-slot"
@@ -302,7 +318,6 @@ export default function OperatorFieldPage() {
                     </div>
                   </div>
 
-                  {/* Primary Action CTA */}
                   <button
                     type="submit"
                     className="w-full mt-4 rounded-xl bg-[#0F4C5C] hover:bg-[#0c3d4a] text-white font-heading text-xs sm:text-sm font-bold uppercase tracking-wider py-3.5 px-5 flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs"
@@ -313,32 +328,33 @@ export default function OperatorFieldPage() {
                 </form>
               </div>
             ) : (
-              /* Empty State when all pickups are weighed */
               <div className="bg-white rounded-2xl border border-[#E5E7EB] p-8 text-center shadow-xs">
                 <div className="w-12 h-12 rounded-full bg-[#10B981]/10 text-[#10B981] flex items-center justify-center mx-auto">
                   <Scale className="w-6 h-6" />
                 </div>
                 <h2 className="font-heading text-lg font-bold text-[#111827] mt-3">
-                  All Pickups Weighed!
+                  No Pending Pickups Assigned
                 </h2>
                 <p className="text-xs sm:text-sm text-[#6B7280] mt-1">
-                  Every scheduled pickup has been weighed and quoted. New client bookings will appear here automatically.
+                  All pickups assigned to you have been weighed. New orders assigned by Admin or logged by you will appear here.
                 </p>
-                <Link
-                  href="/"
-                  className="inline-block mt-5 px-4 py-2 rounded-xl bg-[#0F4C5C] text-white text-xs font-semibold"
+                <button
+                  type="button"
+                  onClick={() => setIsNewOrderOpen(true)}
+                  className="inline-flex items-center gap-1.5 mt-5 px-4 py-2 rounded-xl bg-[#0F4C5C] text-white text-xs font-semibold cursor-pointer"
                 >
-                  Create Test Pickup Order
-                </Link>
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Log Field Pickup Order</span>
+                </button>
               </div>
             )}
           </div>
 
-          {/* RIGHT COLUMN (Desktop) / BOTTOM SECTION (Mobile): In Cleaning / Ready for Payment Queue */}
+          {/* RIGHT COLUMN: Assigned Jobs In Cleaning / Ready for Payment */}
           <div className="lg:col-span-6">
             <div className="flex items-center justify-between mb-3 px-0.5">
               <h2 className="text-[11px] font-bold uppercase tracking-wider text-[#6B7280]">
-                IN CLEANING / READY FOR PAYMENT
+                MY ASSIGNED QUEUE (WASHING / PAYMENT)
               </h2>
               <span className="px-2.5 py-0.5 rounded-full bg-white border border-[#E5E7EB] text-xs font-semibold text-[#111827]">
                 {queueJobs.length} {queueJobs.length === 1 ? 'item' : 'items'}
@@ -348,7 +364,7 @@ export default function OperatorFieldPage() {
             <div className="bg-white rounded-2xl border border-[#E5E7EB] divide-y divide-[#E5E7EB] overflow-hidden shadow-xs">
               {queueJobs.length === 0 ? (
                 <div className="p-6 text-center text-xs text-[#6B7280]">
-                  No carpets currently in wash or awaiting payment.
+                  No assigned carpets currently in wash or awaiting payment.
                 </div>
               ) : (
                 queueJobs.map((job) => (
@@ -367,7 +383,6 @@ export default function OperatorFieldPage() {
                         </p>
                       </div>
 
-                      {/* Right Status Badge / Icon */}
                       {job.status === 'weighed_washing' && (
                         <span
                           title="In Cleaning"
@@ -396,7 +411,6 @@ export default function OperatorFieldPage() {
                       )}
                     </div>
 
-                    {/* Action Button for Washing Jobs */}
                     {job.status === 'weighed_washing' && (
                       <button
                         type="button"
@@ -407,18 +421,14 @@ export default function OperatorFieldPage() {
                       </button>
                     )}
 
-                    {/* Quick Link to Client Tracker for Payment Due Jobs */}
                     {job.status === 'payment_due' && (
                       <div className="mt-3 pt-2.5 border-t border-[#F7F9FA] flex items-center justify-between text-xs">
                         <span className="text-[#6B7280]">
                           Awaiting client M-Pesa payment
                         </span>
-                        <Link
-                          href={`/track/${job.id}`}
-                          className="font-semibold text-[#0F4C5C] hover:underline"
-                        >
-                          Open Client Tracker &rarr;
-                        </Link>
+                        <span className="font-semibold text-[#B4781E]">
+                          SMS Link Sent
+                        </span>
                       </div>
                     )}
                   </div>
@@ -428,6 +438,12 @@ export default function OperatorFieldPage() {
           </div>
         </div>
       </div>
+
+      <NewOrderModal
+        isOpen={isNewOrderOpen}
+        onClose={() => setIsNewOrderOpen(false)}
+        sourceRole="operator"
+      />
     </div>
   );
 }
