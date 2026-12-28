@@ -48,7 +48,7 @@ export default function AdminDashboardPage() {
 
   // Inline Rate Editor State
   const [isEditingRate, setIsEditingRate] = useState(false);
-  const [rateDraft, setRateDraft] = useState(String(currentRate));
+  const [rateDraft, setRateDraft] = useState(String(currentRate ?? 250))
 
   // Rider assignment & Drop-off dispatch selector state per order
   const [assigningOrderId, setAssigningOrderId] = useState<string | null>(null);
@@ -387,12 +387,12 @@ export default function AdminDashboardPage() {
               ) : (
                 <>
                   <strong className="font-bold text-[#111827]">
-                    KES {currentRate} / kg
+                    {currentRate ? `KES ${currentRate} / kg` : 'Loading...'}
                   </strong>
                   <button
                     type="button"
                     onClick={() => {
-                      setRateDraft(String(currentRate));
+                      setRateDraft(String(currentRate ?? 250));
                       setIsEditingRate(true);
                     }}
                     className="ml-1 px-2 py-0.5 rounded border border-[#E5E7EB] bg-white hover:bg-gray-50 text-[10px] font-bold uppercase tracking-wider text-[#0F4C5C] cursor-pointer"
@@ -447,14 +447,16 @@ export default function AdminDashboardPage() {
                 </button>
               </div>
             ) : (
-              <strong className="font-bold">KES {currentRate} / kg</strong>
+            <strong className="font-bold">
+             {currentRate ? `KES ${currentRate} / kg` : 'Loading...'}
+            </strong>
             )}
           </div>
           {!isEditingRate && (
             <button
               type="button"
               onClick={() => {
-                setRateDraft(String(currentRate));
+                setRateDraft(String(currentRate ?? 250));
                 setIsEditingRate(true);
               }}
               className="text-[11px] font-bold uppercase tracking-wider text-[#0F4C5C] inline-flex items-center gap-1"

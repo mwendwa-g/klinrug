@@ -20,7 +20,7 @@ interface OrderContextType {
   orders: CarpetOrder[];
   riders: Rider[];
   logs: ActivityLog[];
-  currentRate: number;
+  currentRate: number | null;
   toastMessage: string | null;
   refreshData: () => Promise<void>;
   setCurrentRate: (newRate: number) => Promise<void>;
@@ -42,7 +42,7 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
   const [orders, setOrders] = useState<CarpetOrder[]>([]);
   const [riders, setRiders] = useState<Rider[]>([]);
   const [logs, setLogs] = useState<ActivityLog[]>([]);
-  const [currentRate, setCurrentRateState] = useState<number>(250);
+  const [currentRate, setCurrentRateState] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
