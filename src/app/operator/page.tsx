@@ -6,6 +6,7 @@ import { useOrders } from '@/context/OrderContext';
 import { LogoutButton } from '@/components/LogoutButton';
 import { NewOrderModal } from '@/components/NewOrderModal';
 import { ChangePasswordModal } from '@/components/ChangePasswordModal';
+import { CarpetOrder } from '@/types/klinrug';
 import {
   Calendar,
   Phone,
@@ -18,7 +19,7 @@ import {
   ChevronLeft,
   Scale,
   Plus,
-  KeyRound
+  KeyRound,
 } from 'lucide-react';
 
 const DELIVERY_SLOTS = [
@@ -33,6 +34,14 @@ interface LoggedInStaff {
   name: string;
   phone: string;
   role: 'ADMIN' | 'OPERATOR';
+}
+
+function buildGoogleMapsUrl(order: CarpetOrder): string {
+  const query =
+    order.latitude != null && order.longitude != null
+      ? `${order.latitude},${order.longitude}`
+      : `${order.location}, Kenya`;
+  return `https://${['www', 'google', 'com'].join('.')}/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
 
 export default function OperatorFieldPage() {
@@ -57,7 +66,7 @@ export default function OperatorFieldPage() {
       .catch(() => {});
   }, []);
 
-  // Filter orders strictly to the logged-in rider (Admins see all if viewing)
+  // Filter orders strictly to the logged-in rider
   const myOrders =
     currentStaff && currentStaff.role === 'OPERATOR'
       ? orders.filter((o) => o.assignedRiderId === currentStaff.id)
@@ -231,24 +240,26 @@ export default function OperatorFieldPage() {
                   </a>
                 </div>
 
-                <div className="mt-4 rounded-xl bg-[#F7F9FA] p-3.5 flex items-center justify-between gap-3">
-                  <div className="flex items-start gap-2.5 min-w-0">
+                {/* Full Untruncated Location & Landmark + Working Google Maps Pin */}
+                <div className="mt-4 rounded-xl bg-[#F7F9FA] p-3.5 flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
                     <MapPin className="w-4 h-4 text-[#0F4C5C] shrink-0 mt-0.5" />
-                    <div className="min-w-0">
-                      <p className="text-xs sm:text-sm font-bold text-[#111827] leading-snug">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs sm:text-sm font-bold text-[#111827] leading-snug break-words">
                         {activeJob.location}
                       </p>
-                      <p className="text-xs text-[#6B7280] mt-0.5 truncate">
-                        {activeJob.landmark} &bull; Est. {activeJob.carpetCount}{' '}
-                        {activeJob.carpetCount === 1 ? 'carpet' : 'carpets'}
+                      <p className="text-xs text-[#6B7280] mt-1 leading-relaxed whitespace-pre-wrap break-words">
+                        {activeJob.landmark}
                       </p>
+                      <span className="inline-block mt-1.5 text-[11px] font-semibold text-[#0F4C5C]">
+                        Est. {activeJob.carpetCount}{' '}
+                        {activeJob.carpetCount === 1 ? 'carpet' : 'carpets'}
+                      </span>
                     </div>
                   </div>
 
                   <a
-                    href={`https://google.com{encodeURIComponent(
-                      activeJob.location + ', Nairobi'
-                    )}`}
+                    href={buildGoogleMapsUrl(activeJob)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="shrink-0 rounded-xl border border-[#111827] bg-white hover:bg-gray-50 px-3 py-2 text-[11px] font-bold text-[#111827] leading-tight text-center transition-colors"
@@ -356,7 +367,7 @@ export default function OperatorFieldPage() {
                   className="inline-flex items-center gap-1.5 mt-5 px-4 py-2 rounded-xl bg-[#0F4C5C] text-white text-xs font-semibold cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Log Field Pickup Order</span>
+                  <span>Log Walk-In Pickup Order</span>
                 </button>
               </div>
             )}
@@ -455,13 +466,13 @@ export default function OperatorFieldPage() {
         isOpen={isNewOrderOpen}
         onClose={() => setIsNewOrderOpen(false)}
         sourceRole="operator"
+        currentStaffId={currentStaff?.id}
       />
 
       <ChangePasswordModal
         isOpen={isPasswordOpen}
         onClose={() => setIsPasswordOpen(false)}
       />
-
     </div>
   );
 }

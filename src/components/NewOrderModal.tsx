@@ -8,6 +8,7 @@ interface NewOrderModalProps {
   isOpen: boolean;
   onClose: () => void;
   sourceRole?: 'admin' | 'operator';
+  currentStaffId?: string;
 }
 
 const PICKUP_WINDOWS = [
@@ -20,6 +21,7 @@ export function NewOrderModal({
   isOpen,
   onClose,
   sourceRole = 'admin',
+  currentStaffId,
 }: NewOrderModalProps) {
   const { riders, createOrder, showToast } = useOrders();
 
@@ -30,35 +32,48 @@ export function NewOrderModal({
   const [carpetCount, setCarpetCount] = useState(2);
   const [pickupWindow, setPickupWindow] = useState(PICKUP_WINDOWS[0].desktopLabel);
   const [assignedRiderId, setAssignedRiderId] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     if (!clientName.trim() || !phoneDigits.trim() || !location.trim()) {
       showToast('Please fill in client name, phone, and estate/location');
       return;
     }
 
+    setIsSubmitting(true);
     const formattedPhone = `+254 ${phoneDigits.replace(/^\+?254\s*/, '').trim()}`;
 
-    await createOrder({
-      clientName: clientName.trim(),
-      clientPhone: formattedPhone,
-      location: location.trim(),
-      landmark: landmark.trim() || 'Doorstep pickup',
-      carpetCount,
-      pickupWindow,
-      assignedRiderId,
-    });
+    // Operators auto-assign walk-ins to themselves; Admins use their dropdown choice
+    const finalRiderId =
+      sourceRole === 'operator'
+        ? currentStaffId || undefined
+        : assignedRiderId || undefined;
 
-    // Reset & close
-    setClientName('');
-    setPhoneDigits('');
-    setLocation('');
-    setLandmark('');
-    setCarpetCount(2);
-    onClose();
+    try {
+      await createOrder({
+        clientName: clientName.trim(),
+        clientPhone: formattedPhone,
+        location: location.trim(),
+        landmark: landmark.trim() || 'Doorstep pickup',
+        carpetCount,
+        pickupWindow,
+        assignedRiderId: finalRiderId,
+      });
+
+      setClientName('');
+      setPhoneDigits('');
+      setLocation('');
+      setLandmark('');
+      setCarpetCount(2);
+      setAssignedRiderId('');
+      onClose();
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -73,11 +88,11 @@ export function NewOrderModal({
         <div className="px-5 sm:px-6 pt-3 sm:pt-5 pb-3 border-b border-[#E5E7EB] flex items-start justify-between">
           <div>
             <span className="hidden sm:inline-block bg-[#10B981] text-white text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full mb-1.5">
-              {sourceRole === 'operator' ? 'FIELD ORDER' : 'NEW ORDER'}
+              {sourceRole === 'operator' ? 'WALK-IN / FIELD ORDER' : 'NEW ORDER'}
             </span>
             <h2 className="font-heading text-lg sm:text-xl font-bold text-[#111827]">
               {sourceRole === 'operator'
-                ? 'Log New Field / Walk-In Order'
+                ? 'Log Walk-In / Field Pickup'
                 : 'Log New Phone / WhatsApp Order'}
             </h2>
           </div>
@@ -94,7 +109,6 @@ export function NewOrderModal({
 
         {/* Scrollable Form Body */}
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto px-5 sm:px-6 py-4 space-y-4">
-          {/* Client Full Name */}
           <div>
             <label className="block text-[11px] font-bold uppercase tracking-wider text-[#6B7280] mb-1.5">
               CLIENT FULL NAME
@@ -109,7 +123,6 @@ export function NewOrderModal({
             />
           </div>
 
-          {/* Client Phone Number */}
           <div>
             <label className="block text-[11px] font-bold uppercase tracking-wider text-[#6B7280] mb-1.5">
               CLIENT PHONE NUMBER
@@ -129,7 +142,6 @@ export function NewOrderModal({
             </div>
           </div>
 
-          {/* Pickup Estate / Location */}
           <div>
             <label className="block text-[11px] font-bold uppercase tracking-wider text-[#6B7280] mb-1.5">
               PICKUP ESTATE / LOCATION
@@ -147,7 +159,6 @@ export function NewOrderModal({
             </div>
           </div>
 
-          {/* Apartment / Landmark Notes */}
           <div>
             <label className="block text-[11px] font-bold uppercase tracking-wider text-[#6B7280] mb-1.5">
               APARTMENT / LANDMARK NOTES
@@ -161,7 +172,6 @@ export function NewOrderModal({
             />
           </div>
 
-          {/* Estimated Carpet Count */}
           <div className="flex items-center justify-between pt-1">
             <span className="text-xs sm:text-sm font-bold text-[#111827]">
               Estimated Carpet Count
@@ -190,7 +200,6 @@ export function NewOrderModal({
             </div>
           </div>
 
-          {/* Preferred Pickup Window Pills */}
           <div>
             <label className="block text-[11px] font-bold uppercase tracking-wider text-[#6B7280] mb-2">
               PREFERRED PICKUP WINDOW
@@ -217,33 +226,38 @@ export function NewOrderModal({
             </div>
           </div>
 
-          {/* Assign Field Rider */}
-          <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-[#6B7280] mb-1.5">
-              ASSIGN FIELD RIDER
-            </label>
-            <select
-              value={assignedRiderId}
-              onChange={(e) => setAssignedRiderId(e.target.value)}
-              className="w-full rounded-xl bg-[#F7F9FA] border border-[#E5E7EB] focus:border-[#0F4C5C] focus:bg-white px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-[#111827] outline-none cursor-pointer"
-            >
-              {riders.map((rider) => (
-                <option key={rider.id} value={rider.id}>
-                  ● {rider.name} — {rider.status} ({rider.zone})
-                </option>
-              ))}
-            </select>
-          </div>
+          {/* ONLY Admin sees the Field Rider dropdown; Operators auto-assign to themselves */}
+          {sourceRole === 'admin' ? (
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-[#6B7280] mb-1.5">
+                ASSIGN FIELD RIDER (OPTIONAL)
+              </label>
+              <select
+                value={assignedRiderId}
+                onChange={(e) => setAssignedRiderId(e.target.value)}
+                className="w-full rounded-xl bg-[#F7F9FA] border border-[#E5E7EB] focus:border-[#0F4C5C] focus:bg-white px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-[#111827] outline-none cursor-pointer"
+              >
+                <option value="">Leave Unassigned (Assign Later)</option>
+                {riders.map((rider) => (
+                  <option key={rider.id} value={rider.id}>
+                    {rider.name} — {rider.status} ({rider.zone})
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <div className="rounded-xl bg-[#E09F3E]/10 border border-[#E09F3E]/30 px-3.5 py-2.5 text-xs font-medium text-[#926116]">
+              This walk-in order will be assigned directly to you for immediate weigh-in.
+            </div>
+          )}
 
-          {/* SMS Info Banner */}
           <div className="rounded-xl bg-[#0F4C5C]/5 border border-[#0F4C5C]/15 px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-[#0F4C5C]">
             <span className="w-2 h-2 rounded-full bg-[#10B981] mt-1.5 shrink-0" />
             <span>
-              Client will immediately receive an SMS with their tracking link and rider ETA.
+              Client will immediately receive an SMS with their tracking link and confirmation.
             </span>
           </div>
 
-          {/* Footer Action Buttons */}
           <div className="pt-2 pb-1 flex items-center gap-3">
             <button
               type="button"
@@ -254,9 +268,10 @@ export function NewOrderModal({
             </button>
             <button
               type="submit"
-              className="flex-1 rounded-xl bg-[#0F4C5C] hover:bg-[#0c3d4a] text-white font-heading text-xs font-bold uppercase tracking-wider py-3 px-4 flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              disabled={isSubmitting}
+              className="flex-1 rounded-xl bg-[#0F4C5C] hover:bg-[#0c3d4a] disabled:opacity-70 text-white font-heading text-xs font-bold uppercase tracking-wider py-3 px-4 flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
-              <span>CREATE ORDER &amp; SEND SMS</span>
+              <span>{isSubmitting ? 'CREATING...' : 'CREATE ORDER & SEND SMS'}</span>
               <Send className="w-3.5 h-3.5" />
             </button>
           </div>
