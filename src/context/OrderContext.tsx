@@ -11,6 +11,8 @@ interface CreateOrderInput {
   carpetCount: number;
   pickupWindow?: string;
   assignedRiderId?: string;
+  latitude?: number;
+  longitude?: number;
 }
 
 interface OrderContextType {

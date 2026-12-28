@@ -16,15 +16,17 @@ export interface Rider {
 }
 
 export interface CarpetOrder {
-  id: string; // e.g., "KR-1042"
+  id: string;
   clientName: string;
-  clientPhone: string; // e.g., "+254 712 345 678"
+  clientPhone: string;
   location: string;
+  latitude?: number | null;
+  longitude?: number | null;
   landmark: string;
   carpetCount: number;
   pickupWindow: string;
   status: OrderStatus;
-  ratePerKg: number; // Locked at order creation (e.g., 250)
+  ratePerKg: number;
   weightKg?: number;
   totalAmount?: number;
   estimatedDelivery?: string;

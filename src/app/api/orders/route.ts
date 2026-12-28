@@ -95,12 +95,15 @@ export async function POST(req: Request) {
       .limit(1);
     const ratePerKg = rateRow ? parseInt(rateRow.value, 10) : 250;
 
-    const existingOrders = await db.select({ id: orders.id }).from(orders);
-    const maxNum = existingOrders.reduce((max, row) => {
-      const num = parseInt(row.id.replace(/\D/g, ''), 10);
-      return !isNaN(num) && num > max ? num : max;
-    }, 1041);
-    const newId = `KR-${maxNum + 1}`;
+    // Generate unique random 4-digit Order ID (e.g., KR-4829)
+    const existingIds = new Set(
+      (await db.select({ id: orders.id }).from(orders)).map((r) => r.id)
+    );
+    let newId = '';
+    do {
+      const rand = Math.floor(1000 + Math.random() * 9000);
+      newId = `KR-${rand}`;
+    } while (existingIds.has(newId));
 
     const [created] = await db
       .insert(orders)
@@ -119,8 +122,6 @@ export async function POST(req: Request) {
         assignedRiderId: assignedRiderId || null,
       })
       .returning();
-
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
 
     await sendKlinRugSms({
       orderId: created.id,
