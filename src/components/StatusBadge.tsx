@@ -28,6 +28,10 @@ const STATUS_CONFIG: Record<
     label: 'Cancelled',
     classes: 'bg-red-500/10 text-red-700 border-red-500/25',
   },
+    out_for_delivery: {
+    label: 'Out for Delivery',
+    classes: 'bg-[#0F4C5C]/15 text-[#0F4C5C] border-[#0F4C5C]/30',
+  },
 };
 
 export function StatusBadge({ status }: { status: OrderStatus }) {

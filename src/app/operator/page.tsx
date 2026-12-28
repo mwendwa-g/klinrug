@@ -20,6 +20,7 @@ import {
   Scale,
   Plus,
   KeyRound,
+  Navigation,
 } from 'lucide-react';
 
 const DELIVERY_SLOTS = [
@@ -37,11 +38,11 @@ interface LoggedInStaff {
 }
 
 function buildGoogleMapsUrl(order: CarpetOrder): string {
-  const query =
+  const destination =
     order.latitude != null && order.longitude != null
       ? `${order.latitude},${order.longitude}`
       : `${order.location}, Kenya`;
-  return `https://${['www', 'google', 'com'].join('.')}/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+  return `https://${['www', 'google', 'com'].join('.')}/maps/dir/?api=1&destination=${encodeURIComponent(destination)}`;
 }
 
 export default function OperatorFieldPage() {
@@ -50,6 +51,7 @@ export default function OperatorFieldPage() {
     riders,
     recordWeightAndQuote,
     markCleanedAndSendPaySms,
+    markDelivered,
     showToast,
   } = useOrders();
 
@@ -66,7 +68,6 @@ export default function OperatorFieldPage() {
       .catch(() => {});
   }, []);
 
-  // Filter orders strictly to the logged-in rider
   const myOrders =
     currentStaff && currentStaff.role === 'OPERATOR'
       ? orders.filter((o) => o.assignedRiderId === currentStaff.id)
@@ -77,7 +78,8 @@ export default function OperatorFieldPage() {
     (o) =>
       o.status === 'weighed_washing' ||
       o.status === 'payment_due' ||
-      o.status === 'paid_ready'
+      o.status === 'paid_ready' ||
+      o.status === 'out_for_delivery'
   );
 
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -120,7 +122,6 @@ export default function OperatorFieldPage() {
 
   return (
     <div className="min-h-screen bg-[#F7F9FA] text-[#111827] pb-14">
-      {/* Top Operator Header */}
       <header className="bg-white border-b border-[#E5E7EB]">
         <div className="max-w-md lg:max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
@@ -164,7 +165,6 @@ export default function OperatorFieldPage() {
         </div>
       </header>
 
-      {/* Main Content */}
       <div className="max-w-md lg:max-w-5xl mx-auto px-4 sm:px-6 pt-5 sm:pt-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
           {/* LEFT COLUMN: Current Pickup & Digital Scale Input */}
@@ -240,7 +240,6 @@ export default function OperatorFieldPage() {
                   </a>
                 </div>
 
-                {/* Full Untruncated Location & Landmark + Working Google Maps Pin */}
                 <div className="mt-4 rounded-xl bg-[#F7F9FA] p-3.5 flex items-start justify-between gap-3">
                   <div className="flex items-start gap-2.5 min-w-0 flex-1">
                     <MapPin className="w-4 h-4 text-[#0F4C5C] shrink-0 mt-0.5" />
@@ -264,9 +263,9 @@ export default function OperatorFieldPage() {
                     rel="noopener noreferrer"
                     className="shrink-0 rounded-xl border border-[#111827] bg-white hover:bg-gray-50 px-3 py-2 text-[11px] font-bold text-[#111827] leading-tight text-center transition-colors"
                   >
-                    Open Maps
+                    Navigate
                     <br />
-                    Pin
+                    Maps
                   </a>
                 </div>
 
@@ -373,11 +372,11 @@ export default function OperatorFieldPage() {
             )}
           </div>
 
-          {/* RIGHT COLUMN: Assigned Jobs In Cleaning / Ready for Payment */}
+          {/* RIGHT COLUMN: Assigned Queue (Washing / Payment / Drop-Off) */}
           <div className="lg:col-span-6">
             <div className="flex items-center justify-between mb-3 px-0.5">
               <h2 className="text-[11px] font-bold uppercase tracking-wider text-[#6B7280]">
-                MY ASSIGNED QUEUE (WASHING / PAYMENT)
+                MY ASSIGNED QUEUE (WASHING / DROP-OFF)
               </h2>
               <span className="px-2.5 py-0.5 rounded-full bg-white border border-[#E5E7EB] text-xs font-semibold text-[#111827]">
                 {queueJobs.length} {queueJobs.length === 1 ? 'item' : 'items'}
@@ -387,7 +386,7 @@ export default function OperatorFieldPage() {
             <div className="bg-white rounded-2xl border border-[#E5E7EB] divide-y divide-[#E5E7EB] overflow-hidden shadow-xs">
               {queueJobs.length === 0 ? (
                 <div className="p-6 text-center text-xs text-[#6B7280]">
-                  No assigned carpets currently in wash or awaiting payment.
+                  No assigned carpets currently in wash, awaiting payment, or out for delivery.
                 </div>
               ) : (
                 queueJobs.map((job) => (
@@ -423,14 +422,18 @@ export default function OperatorFieldPage() {
 
                       {job.status === 'paid_ready' && (
                         <div className="text-right shrink-0">
-                          <span className="inline-flex items-center gap-1 bg-[#10B981] text-white text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full">
+                          <span className="inline-flex items-center gap-1 bg-[#10B981]/15 text-[#047857] text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full">
                             <Check className="w-3 h-3 stroke-[3]" />
-                            PAID &bull; READY FOR DROP-OFF
-                          </span>
-                          <span className="block text-[11px] text-[#6B7280] mt-1">
-                            Drop-off: {getRiderName(job.assignedRiderId)}
+                            PAID &bull; AWAITING DISPATCH
                           </span>
                         </div>
+                      )}
+
+                      {job.status === 'out_for_delivery' && (
+                        <span className="inline-flex items-center gap-1 bg-[#0F4C5C] text-white text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full shrink-0">
+                          <Navigation className="w-3 h-3" />
+                          OUT FOR DELIVERY
+                        </span>
                       )}
                     </div>
 
@@ -452,6 +455,46 @@ export default function OperatorFieldPage() {
                         <span className="font-semibold text-[#B4781E]">
                           SMS Link Sent
                         </span>
+                      </div>
+                    )}
+
+                    {job.status === 'out_for_delivery' && (
+                      <div className="mt-3.5 space-y-3">
+                        <div className="rounded-xl bg-[#F7F9FA] p-3 flex items-start justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-bold text-[#111827] break-words">
+                              {job.location}
+                            </p>
+                            <p className="text-xs text-[#6B7280] mt-1 whitespace-pre-wrap break-words">
+                              {job.landmark}
+                            </p>
+                            <a
+                              href={`tel:${job.clientPhone.replace(/\s+/g, '')}`}
+                              className="inline-block mt-1 text-xs font-semibold text-[#0F4C5C] hover:underline"
+                            >
+                              {job.clientPhone}
+                            </a>
+                          </div>
+
+                          <a
+                            href={buildGoogleMapsUrl(job)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="shrink-0 rounded-xl border border-[#111827] bg-white hover:bg-gray-50 px-2.5 py-1.5 text-[11px] font-bold text-[#111827] text-center"
+                          >
+                            Navigate
+                            <br />
+                            Maps
+                          </a>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => markDelivered(job.id)}
+                          className="w-full rounded-xl bg-[#10B981] hover:bg-[#0ea371] text-white text-xs font-bold uppercase tracking-wider py-2.5 px-4 transition-colors cursor-pointer"
+                        >
+                          Mark Delivered
+                        </button>
                       </div>
                     )}
                   </div>

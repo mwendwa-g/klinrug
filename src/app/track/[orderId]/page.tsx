@@ -130,6 +130,11 @@ function TrackerContent() {
       pillClasses: 'bg-red-600 text-white',
       headline: 'This Pickup Request Was Cancelled',
     },
+    out_for_delivery: {
+      pill: 'OUT FOR FREE DELIVERY',
+      pillClasses: 'bg-[#10B981] text-white',
+      headline: 'Your Rider Is En Route With Your Carpets!',
+    },
   }[order.status];
 
   // Step completion flags

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
 import { db } from '@/db';
-import { orders, activityLogs } from '@/db/schema';
+import { orders, staffUsers } from '@/db/schema';
 import { sendKlinRugSms } from '@/lib/sms';
 
 export async function PATCH(
@@ -23,8 +23,7 @@ export async function PATCH(
       return NextResponse.json({ error: 'Order not found' }, { status: 404 });
     }
 
-    const logId = () =>
-      `LOG-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://vercel.app';
 
     if (body.action === 'weigh') {
       const weightKg = Number(body.weightKg);
@@ -57,17 +56,59 @@ export async function PATCH(
         .where(eq(orders.id, cleanId))
         .returning();
 
-      const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
       await sendKlinRugSms({
         orderId: cleanId,
         phone: existing.clientPhone,
-        message: `KlinRug: Carpets for #${cleanId} are clean & dry! Pay KES ${(existing.totalAmount || 0).toLocaleString()} via M-Pesa to unlock free drop-off: ${appUrl}/track/${cleanId}`,
+        message: `KlinRug: Carpets for #${cleanId} are clean & dry! Pay KES ${(
+          existing.totalAmount || 0
+        ).toLocaleString()} via M-Pesa to unlock free drop-off: ${appUrl}/track/${cleanId}`,
       });
 
       return NextResponse.json({ order: updated });
     }
 
+    // Admin assigns a Drop-Off Rider -> moves to out_for_delivery & sends SMS to BOTH Rider & Client
     if (body.action === 'dispatch') {
+      const dropOffRiderId = body.riderId || existing.assignedRiderId;
+
+      const [updated] = await db
+        .update(orders)
+        .set({
+          status: 'out_for_delivery',
+          assignedRiderId: dropOffRiderId || null,
+        })
+        .where(eq(orders.id, cleanId))
+        .returning();
+
+      let riderName = 'our rider';
+      if (dropOffRiderId) {
+        const [rider] = await db
+          .select()
+          .from(staffUsers)
+          .where(eq(staffUsers.id, dropOffRiderId))
+          .limit(1);
+
+        if (rider) {
+          riderName = rider.name;
+          await sendKlinRugSms({
+            orderId: cleanId,
+            phone: rider.phone,
+            message: `KlinRug Drop-Off Assigned: Deliver #${cleanId} to ${existing.clientName} (${existing.clientPhone}) at ${existing.location} (${existing.landmark}). Open Operator app to navigate.`,
+          });
+        }
+      }
+
+      await sendKlinRugSms({
+        orderId: cleanId,
+        phone: existing.clientPhone,
+        message: `KlinRug: Your freshly cleaned carpets (#${cleanId}) are out for FREE doorstep delivery with ${riderName}!`,
+      });
+
+      return NextResponse.json({ order: updated });
+    }
+
+    // Rider or Admin marks delivery completed
+    if (body.action === 'mark_delivered') {
       const [updated] = await db
         .update(orders)
         .set({ status: 'delivered' })
@@ -77,7 +118,7 @@ export async function PATCH(
       await sendKlinRugSms({
         orderId: cleanId,
         phone: existing.clientPhone,
-        message: `KlinRug: Your freshly cleaned carpets (#${cleanId}) are out for FREE doorstep delivery!`,
+        message: `KlinRug: Order #${cleanId} has been delivered! Thank you for trusting us with your carpets.`,
       });
 
       return NextResponse.json({ order: updated });
@@ -103,20 +144,10 @@ export async function PATCH(
       await sendKlinRugSms({
         orderId: cleanId,
         phone: existing.clientPhone,
-        message: `KlinRug: Order #${cleanId} has been cancelled (${body.cancelledBy || 'Admin'}). No charges applied.`,
+        message: `KlinRug: Order #${cleanId} has been cancelled (${
+          body.cancelledBy || 'Admin'
+        }). No charges applied.`,
       });
-
-    if (body.action === 'resend_pay_sms') {
-      const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
-      await sendKlinRugSms({
-        orderId: cleanId,
-        phone: existing.clientPhone,
-        message: `KlinRug Reminder: Order #${cleanId} (KES ${(
-          existing.totalAmount || 0
-        ).toLocaleString()}) is ready for delivery. Pay via M-Pesa: ${appUrl}/track/${cleanId}`,
-      });
-      return NextResponse.json({ order: existing });
-    }
 
       return NextResponse.json({ order: updated });
     }

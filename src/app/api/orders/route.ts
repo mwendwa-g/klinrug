@@ -17,21 +17,25 @@ export async function GET() {
         .limit(1),
     ]);
 
-    const riders = allStaff
+      const riders = allStaff
       .filter((u) => u.role === 'OPERATOR')
-      .map((r) => ({
-        id: r.id,
-        name: r.name,
-        phone: r.phone,
-        zone: r.zone,
-        activeJobs: allOrders.filter(
+      .map((r) => {
+        const activeJobs = allOrders.filter(
           (o) =>
             o.assignedRiderId === r.id &&
             o.status !== 'delivered' &&
-            o.status !== 'cancelled'
-        ).length,
-        status: r.status as 'Available' | 'On Route',
-      }));
+            o.status !== 'cancelled' &&
+            o.status !== 'paid_ready'
+        ).length;
+        return {
+          id: r.id,
+          name: r.name,
+          phone: r.phone,
+          zone: r.zone,
+          activeJobs,
+          status: activeJobs > 0 ? ('On Route' as const) : ('Available' as const),
+        };
+      });
 
     const currentRate = rateRow[0] ? parseInt(rateRow[0].value, 10) : 250;
 

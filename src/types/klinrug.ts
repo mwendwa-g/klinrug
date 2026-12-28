@@ -3,6 +3,7 @@ export type OrderStatus =
   | 'weighed_washing'
   | 'payment_due'
   | 'paid_ready'
+  | 'out_for_delivery'
   | 'delivered'
   | 'cancelled';
 

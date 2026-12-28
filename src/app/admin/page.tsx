@@ -5,9 +5,9 @@ import Link from 'next/link';
 import { useOrders } from '@/context/OrderContext';
 import { StatusBadge } from '@/components/StatusBadge';
 import { NewOrderModal } from '@/components/NewOrderModal';
-import { LogoutButton } from '@/components/LogoutButton'
-import { CarpetOrder, OrderStatus } from '@/types/klinrug';
+import { LogoutButton } from '@/components/LogoutButton';
 import { ChangePasswordModal } from '@/components/ChangePasswordModal';
+import { CarpetOrder, OrderStatus } from '@/types/klinrug';
 import {
   Plus,
   Search,
@@ -18,7 +18,7 @@ import {
   Truck,
   Edit3,
   Check,
-  KeyRound
+  KeyRound,
 } from 'lucide-react';
 
 type AdminMainTab = 'orders' | 'riders' | 'logs';
@@ -34,6 +34,7 @@ export default function AdminDashboardPage() {
     addRider,
     markCleanedAndSendPaySms,
     dispatchDropOff,
+    markDelivered,
     assignRider,
     cancelOrder,
     showToast,
@@ -49,8 +50,9 @@ export default function AdminDashboardPage() {
   const [isEditingRate, setIsEditingRate] = useState(false);
   const [rateDraft, setRateDraft] = useState(String(currentRate));
 
-  // Rider assignment dropdown state per order
+  // Rider assignment & Drop-off dispatch selector state per order
   const [assigningOrderId, setAssigningOrderId] = useState<string | null>(null);
+  const [dispatchingOrderId, setDispatchingOrderId] = useState<string | null>(null);
 
   // Add New Rider Form State
   const [isAddRiderOpen, setIsAddRiderOpen] = useState(false);
@@ -68,14 +70,14 @@ export default function AdminDashboardPage() {
     }
   };
 
-  const handleCreateRider = (e: React.FormEvent) => {
+  const handleCreateRider = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!riderName.trim() || !riderPhoneDigits.trim() || !riderZone.trim()) {
       showToast('Please enter rider name, phone, and assigned zone');
       return;
     }
     const formattedPhone = `+254 ${riderPhoneDigits.replace(/^\+?254\s*/, '').trim()}`;
-    addRider({
+    await addRider({
       name: riderName.trim(),
       phone: formattedPhone,
       zone: riderZone.trim(),
@@ -86,7 +88,7 @@ export default function AdminDashboardPage() {
     setIsAddRiderOpen(false);
   };
 
-  // KPI Metrics (excluding cancelled orders from active totals)
+  // KPI Metrics
   const activeOrdersCount = orders.filter((o) => o.status !== 'cancelled').length;
   const awaitingCount = orders.filter((o) => o.status === 'awaiting_weigh_in').length;
   const cleaningOrders = orders.filter((o) => o.status === 'weighed_washing');
@@ -94,9 +96,16 @@ export default function AdminDashboardPage() {
     (sum, o) => sum + (o.weightKg || 0),
     0
   );
-  const readyForDeliveryCount = orders.filter((o) => o.status === 'paid_ready').length;
+  const readyForDeliveryCount = orders.filter(
+    (o) => o.status === 'paid_ready' || o.status === 'out_for_delivery'
+  ).length;
   const todaysRevenue = orders
-    .filter((o) => o.status === 'paid_ready' || o.status === 'delivered')
+    .filter(
+      (o) =>
+        o.status === 'paid_ready' ||
+        o.status === 'out_for_delivery' ||
+        o.status === 'delivered'
+    )
     .reduce((sum, o) => sum + (o.totalAmount || 0), 0);
 
   // Filtered Orders
@@ -155,7 +164,7 @@ export default function AdminDashboardPage() {
         return (
           <select
             autoFocus
-            value={order.assignedRiderId || ''}
+            defaultValue=""
             onChange={(e) => {
               if (e.target.value) {
                 assignRider(order.id, e.target.value);
@@ -166,7 +175,7 @@ export default function AdminDashboardPage() {
             className="rounded-lg border border-[#0F4C5C] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#111827] outline-none"
           >
             <option value="" disabled>
-              Select rider...
+              Select pickup rider...
             </option>
             {riders.map((r) => (
               <option key={r.id} value={r.id}>
@@ -212,9 +221,7 @@ export default function AdminDashboardPage() {
       return (
         <button
           type="button"
-          onClick={() =>
-            markCleanedAndSendPaySms(order.id)
-          }
+          onClick={() => markCleanedAndSendPaySms(order.id)}
           className={`${baseBtn} border border-[#E5E7EB] bg-white hover:bg-gray-50 text-[#0F4C5C]`}
         >
           Resend M-Pesa SMS
@@ -223,10 +230,36 @@ export default function AdminDashboardPage() {
     }
 
     if (order.status === 'paid_ready') {
+      if (dispatchingOrderId === order.id) {
+        return (
+          <select
+            autoFocus
+            defaultValue=""
+            onChange={(e) => {
+              if (e.target.value) {
+                dispatchDropOff(order.id, e.target.value);
+              }
+              setDispatchingOrderId(null);
+            }}
+            onBlur={() => setDispatchingOrderId(null)}
+            className="rounded-lg border border-[#10B981] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#111827] outline-none"
+          >
+            <option value="" disabled>
+              Pick drop-off rider...
+            </option>
+            {riders.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name} ({r.status})
+              </option>
+            ))}
+          </select>
+        );
+      }
+
       return (
         <button
           type="button"
-          onClick={() => dispatchDropOff(order.id)}
+          onClick={() => setDispatchingOrderId(order.id)}
           className={`${baseBtn} bg-[#0F4C5C] hover:bg-[#0c3d4a] text-white`}
         >
           Dispatch Drop-Off
@@ -234,11 +267,24 @@ export default function AdminDashboardPage() {
       );
     }
 
+    if (order.status === 'out_for_delivery') {
+      const driverName = order.assignedRiderId
+        ? getRiderName(order.assignedRiderId).split(' ')[0]
+        : 'Rider';
+      return (
+        <button
+          type="button"
+          onClick={() => markDelivered(order.id)}
+          className={`${baseBtn} bg-[#10B981] hover:bg-[#0ea371] text-white`}
+        >
+          Mark Delivered ({driverName})
+        </button>
+      );
+    }
+
     if (order.status === 'cancelled') {
       return (
-        <span className="text-xs font-semibold text-red-600">
-          Cancelled
-        </span>
+        <span className="text-xs font-semibold text-red-600">Cancelled</span>
       );
     }
 
@@ -267,7 +313,6 @@ export default function AdminDashboardPage() {
       {/* Top Admin Bar */}
       <header className="bg-[#0F4C5C] lg:bg-white text-white lg:text-[#111827] border-b border-[#E5E7EB]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          {/* Left: Brand + ADMIN badge + Desktop Tabs */}
           <div className="flex items-center gap-6">
             <div className="flex items-center gap-2.5">
               <Link
@@ -281,7 +326,6 @@ export default function AdminDashboardPage() {
               </span>
             </div>
 
-            {/* Desktop Main Navigation Tabs */}
             <nav className="hidden lg:flex items-center gap-6 text-sm font-semibold">
               <button
                 type="button"
@@ -319,8 +363,8 @@ export default function AdminDashboardPage() {
             </nav>
           </div>
 
-          {/* Right: Inline Rate Editor (Desktop) + New Phone Order Button */}
-          <div className="flex items-center gap-3">
+          {/* Right: Inline Rate Editor + New Phone Order + Password + Logout */}
+          <div className="flex items-center gap-2 sm:gap-3">
             <div className="hidden lg:flex items-center gap-2 bg-[#F7F9FA] border border-[#E5E7EB] rounded-xl px-3 py-1.5 text-xs">
               <span className="text-[#6B7280]">Current Rate:</span>
               {isEditingRate ? (
@@ -361,17 +405,6 @@ export default function AdminDashboardPage() {
 
             <button
               type="button"
-              onClick={() => setIsPasswordOpen(true)}
-              title="Change Password"
-              className="inline-flex items-center justify-center rounded-xl border border-[#E5E7EB] bg-white hover:bg-gray-50 p-2 text-[#6B7280] hover:text-[#111827] transition-colors cursor-pointer"
-            >
-              <KeyRound className="w-3.5 h-3.5" />
-            </button>
-
-            <LogoutButton light />
-
-            <button
-              type="button"
               onClick={() => setIsNewOrderOpen(true)}
               className="inline-flex items-center gap-1.5 rounded-xl bg-white lg:bg-[#0F4C5C] text-[#0F4C5C] lg:text-white hover:opacity-95 px-3.5 py-2 text-xs sm:text-sm font-bold transition-opacity cursor-pointer shadow-xs"
             >
@@ -379,6 +412,17 @@ export default function AdminDashboardPage() {
               <span className="hidden sm:inline">New Phone Order</span>
               <span className="sm:hidden">New Order</span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => setIsPasswordOpen(true)}
+              title="Change Password"
+              className="inline-flex items-center justify-center rounded-xl border border-white/25 lg:border-[#E5E7EB] text-white lg:text-[#6B7280] hover:bg-white/10 lg:hover:bg-gray-50 p-2 transition-colors cursor-pointer"
+            >
+              <KeyRound className="w-3.5 h-3.5" />
+            </button>
+
+            <LogoutButton light />
           </div>
         </div>
 
@@ -474,7 +518,7 @@ export default function AdminDashboardPage() {
 
           <div className="bg-white rounded-2xl border border-[#E5E7EB] p-4 sm:p-5 shadow-xs">
             <span className="block text-xs text-[#6B7280] font-medium">
-              Ready for Delivery
+              Ready / Out for Delivery
             </span>
             <div className="flex flex-wrap items-center gap-2 mt-1">
               <p className="font-heading text-xl sm:text-2xl font-extrabold text-[#111827]">
@@ -494,7 +538,6 @@ export default function AdminDashboardPage() {
               <p className="font-heading text-xl sm:text-2xl font-extrabold text-[#111827]">
                 KES {todaysRevenue.toLocaleString()}
               </p>
-              <span className="text-[11px] font-bold text-[#10B981]">+</span>
             </div>
           </div>
         </div>
@@ -502,7 +545,6 @@ export default function AdminDashboardPage() {
         {/* TAB 1: LIVE ORDERS */}
         {mainTab === 'orders' && (
           <div className="bg-white rounded-2xl border border-[#E5E7EB] shadow-xs overflow-hidden">
-            {/* Filter Pills & Search Toolbar */}
             <div className="p-4 sm:p-5 border-b border-[#E5E7EB] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div className="flex items-center gap-2 overflow-x-auto pb-1 lg:pb-0">
                 {[
@@ -510,7 +552,8 @@ export default function AdminDashboardPage() {
                   { id: 'awaiting_weigh_in', label: 'Awaiting Pickup' },
                   { id: 'weighed_washing', label: 'Weighed & Washing' },
                   { id: 'payment_due', label: 'Payment Due' },
-                  { id: 'paid_ready', label: 'Paid • Ready for Drop-Off' },
+                  { id: 'paid_ready', label: 'Paid • Ready' },
+                  { id: 'out_for_delivery', label: 'Out for Delivery' },
                   { id: 'cancelled', label: 'Cancelled' },
                 ].map((pill) => (
                   <button
@@ -528,7 +571,6 @@ export default function AdminDashboardPage() {
                 ))}
               </div>
 
-              {/* Search Input */}
               <div className="relative w-full lg:w-64">
                 <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
@@ -548,18 +590,17 @@ export default function AdminDashboardPage() {
                   <tr className="border-b border-[#E5E7EB] text-[10px] font-bold uppercase tracking-wider text-[#6B7280] bg-[#F7F9FA]/60">
                     <th className="py-3.5 px-5">ORDER ID</th>
                     <th className="py-3.5 px-4">CLIENT &amp; PHONE</th>
-                    <th className="py-3.5 px-4">PICKUP LOCATION</th>
-                    <th className="py-3.5 px-4">MEASURED WEIGHT</th>
+                    <th className="py-3.5 px-4">LOCATION &amp; LANDMARK</th>
+                    <th className="py-3.5 px-4">WEIGHT</th>
                     <th className="py-3.5 px-4">TOTAL (KES)</th>
-                    <th className="py-3.5 px-4">EST. DELIVERY</th>
-                    <th className="py-3.5 px-4">STATUS BADGE</th>
+                    <th className="py-3.5 px-4">STATUS</th>
                     <th className="py-3.5 px-5 text-right">ACTION</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E5E7EB] text-sm">
                   {filteredOrders.map((order) => (
                     <tr key={order.id} className="hover:bg-[#F7F9FA]/70 transition-colors">
-                      <td className="py-4 px-5 font-bold text-[#111827]">
+                      <td className="py-4 px-5 font-bold text-[#111827] align-top">
                         <Link
                           href={`/track/${order.id}`}
                           className="hover:text-[#0F4C5C] hover:underline"
@@ -567,26 +608,26 @@ export default function AdminDashboardPage() {
                           #{order.id}
                         </Link>
                       </td>
-                      <td className="py-4 px-4">
+                      <td className="py-4 px-4 align-top">
                         <p className="font-bold text-[#111827]">{order.clientName}</p>
                         <p className="text-xs text-[#6B7280]">{order.clientPhone}</p>
                       </td>
-                      <td className="py-4 px-4 text-xs text-[#111827] max-w-[180px]">
-                        {order.location}
+                      <td className="py-4 px-4 text-xs text-[#111827] max-w-[230px] align-top">
+                        <p className="font-semibold break-words">{order.location}</p>
+                        <p className="text-[#6B7280] mt-0.5 whitespace-pre-wrap break-words">
+                          {order.landmark}
+                        </p>
                       </td>
-                      <td className="py-4 px-4 text-xs font-medium text-[#111827]">
+                      <td className="py-4 px-4 text-xs font-medium text-[#111827] align-top">
                         {order.weightKg ? `${order.weightKg.toFixed(1)} kg` : '—'}
                       </td>
-                      <td className="py-4 px-4 font-bold text-[#111827]">
+                      <td className="py-4 px-4 font-bold text-[#111827] align-top">
                         {order.totalAmount ? order.totalAmount.toLocaleString() : '—'}
                       </td>
-                      <td className="py-4 px-4 text-xs text-[#6B7280]">
-                        {order.estimatedDelivery || order.pickupWindow}
-                      </td>
-                      <td className="py-4 px-4">
+                      <td className="py-4 px-4 align-top">
                         <StatusBadge status={order.status} />
                       </td>
-                      <td className="py-4 px-5 text-right">
+                      <td className="py-4 px-5 text-right align-top">
                         {renderOrderAction(order)}
                       </td>
                     </tr>
@@ -614,10 +655,17 @@ export default function AdminDashboardPage() {
                       {order.clientName}
                     </p>
                     <p className="text-xs text-[#6B7280]">{order.clientPhone}</p>
-                    <p className="text-xs text-[#6B7280] flex items-center gap-1 mt-1">
-                      <MapPin className="w-3.5 h-3.5 text-[#0F4C5C] shrink-0" />
-                      <span>{order.location}</span>
-                    </p>
+                    <div className="text-xs text-[#6B7280] flex items-start gap-1.5 mt-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-[#0F4C5C] shrink-0 mt-0.5" />
+                      <div className="min-w-0 flex-1">
+                        <p className="font-semibold text-[#111827] break-words">
+                          {order.location}
+                        </p>
+                        <p className="mt-0.5 whitespace-pre-wrap break-words">
+                          {order.landmark}
+                        </p>
+                      </div>
+                    </div>
                   </div>
 
                   <div className="flex items-center justify-between pt-2 border-t border-[#F7F9FA] text-xs">
@@ -646,7 +694,6 @@ export default function AdminDashboardPage() {
               ))}
             </div>
 
-            {/* Footer Count */}
             <div className="px-5 py-3 bg-[#F7F9FA]/50 border-t border-[#E5E7EB] text-xs text-[#6B7280]">
               Showing {filteredOrders.length} of {orders.length} orders
             </div>
@@ -662,7 +709,7 @@ export default function AdminDashboardPage() {
                   Field Riders &amp; Operators ({riders.length})
                 </h2>
                 <p className="text-xs text-[#6B7280]">
-                  Add riders to make them available for order assignment and dispatch.
+                  Status switches automatically between Available and On Route based on active pickups &amp; deliveries.
                 </p>
               </div>
 
@@ -686,7 +733,7 @@ export default function AdminDashboardPage() {
                     New Field Rider Details
                   </h3>
                   <span className="text-[11px] text-[#6B7280]">
-                    Login credentials will be configured with backend auth
+                    Default password: <strong className="text-[#111827]">rider123</strong>
                   </span>
                 </div>
 
@@ -758,58 +805,50 @@ export default function AdminDashboardPage() {
             )}
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {riders.map((rider) => {
-                const riderOrders = orders.filter(
-                  (o) =>
-                    o.assignedRiderId === rider.id &&
-                    o.status !== 'delivered' &&
-                    o.status !== 'cancelled'
-                );
-                return (
-                  <div
-                    key={rider.id}
-                    className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-xs space-y-4"
-                  >
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#6B7280]">
-                          {rider.id}
-                        </span>
-                        <h3 className="font-heading text-base font-bold text-[#111827]">
-                          {rider.name}
-                        </h3>
-                        <p className="text-xs text-[#6B7280] mt-0.5">{rider.zone}</p>
-                        <p className="text-xs text-[#111827] font-medium mt-1">
-                          {rider.phone}
-                        </p>
-                      </div>
-                      <span
-                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                          rider.status === 'Available'
-                            ? 'bg-[#10B981]/15 text-[#047857]'
-                            : 'bg-[#E09F3E]/15 text-[#B4781E]'
-                        }`}
-                      >
-                        {rider.status}
+              {riders.map((rider) => (
+                <div
+                  key={rider.id}
+                  className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-xs space-y-4"
+                >
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#6B7280]">
+                        {rider.id}
                       </span>
+                      <h3 className="font-heading text-base font-bold text-[#111827]">
+                        {rider.name}
+                      </h3>
+                      <p className="text-xs text-[#6B7280] mt-0.5">{rider.zone}</p>
+                      <p className="text-xs text-[#111827] font-medium mt-1">
+                        {rider.phone}
+                      </p>
                     </div>
-
-                    <div className="flex items-center justify-between text-xs text-[#6B7280] pt-3 border-t border-[#E5E7EB]">
-                      <span className="inline-flex items-center gap-1.5">
-                        <Truck className="w-3.5 h-3.5 text-[#0F4C5C]" />
-                        {riderOrders.length} active job(s)
-                      </span>
-                      <a
-                        href={`tel:${rider.phone.replace(/\s+/g, '')}`}
-                        className="inline-flex items-center gap-1 font-semibold text-[#0F4C5C] hover:underline"
-                      >
-                        <Phone className="w-3.5 h-3.5" />
-                        Call Rider
-                      </a>
-                    </div>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                        rider.status === 'Available'
+                          ? 'bg-[#10B981]/15 text-[#047857]'
+                          : 'bg-[#E09F3E]/15 text-[#B4781E]'
+                      }`}
+                    >
+                      {rider.status}
+                    </span>
                   </div>
-                );
-              })}
+
+                  <div className="flex items-center justify-between text-xs text-[#6B7280] pt-3 border-t border-[#E5E7EB]">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Truck className="w-3.5 h-3.5 text-[#0F4C5C]" />
+                      {rider.activeJobs} active job(s)
+                    </span>
+                    <a
+                      href={`tel:${rider.phone.replace(/\s+/g, '')}`}
+                      className="inline-flex items-center gap-1 font-semibold text-[#0F4C5C] hover:underline"
+                    >
+                      <Phone className="w-3.5 h-3.5" />
+                      Call Rider
+                    </a>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         )}
@@ -863,7 +902,6 @@ export default function AdminDashboardPage() {
         )}
       </div>
 
-      {/* Shared Log New Phone / WhatsApp Order Modal & Bottom Sheet */}
       <NewOrderModal
         isOpen={isNewOrderOpen}
         onClose={() => setIsNewOrderOpen(false)}
@@ -874,7 +912,6 @@ export default function AdminDashboardPage() {
         isOpen={isPasswordOpen}
         onClose={() => setIsPasswordOpen(false)}
       />
-
     </div>
   );
 }

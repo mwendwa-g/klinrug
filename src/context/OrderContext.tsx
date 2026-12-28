@@ -30,9 +30,10 @@ interface OrderContextType {
   recordWeightAndQuote: (orderId: string, weightKg: number, estimatedDelivery: string) => Promise<void>;
   markCleanedAndSendPaySms: (orderId: string) => Promise<void>;
   simulateMpesaPayment: (orderId: string, phone: string) => Promise<void>;
-  dispatchDropOff: (orderId: string) => Promise<void>;
   assignRider: (orderId: string, riderId: string) => Promise<void>;
   cancelOrder: (orderId: string, cancelledBy?: 'Client' | 'Admin') => Promise<void>;
+  dispatchDropOff: (orderId: string, riderId?: string) => Promise<void>;
+  markDelivered: (orderId: string) => Promise<void>;
 }
 
 const OrderContext = createContext<OrderContextType | undefined>(undefined);
@@ -96,7 +97,7 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
     showToast(`Rate updated to KES ${newRate}/kg for all new orders`);
   };
 
-    const createOrder = async (input: CreateOrderInput): Promise<CarpetOrder> => {
+  const createOrder = async (input: CreateOrderInput): Promise<CarpetOrder> => {
     const res = await fetch('/api/orders', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -172,17 +173,6 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-
-  const dispatchDropOff = async (orderId: string) => {
-    await fetch(`/api/orders/${orderId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'dispatch' }),
-    });
-    await refreshData();
-    showToast(`Order #${orderId} dispatched for delivery`);
-  };
-
   const assignRider = async (orderId: string, riderId: string) => {
     await fetch(`/api/orders/${orderId}`, {
       method: 'PATCH',
@@ -206,6 +196,26 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
     showToast(`Order #${orderId} cancelled`);
   };
 
+  const dispatchDropOff = async (orderId: string, riderId?: string) => {
+    await fetch(`/api/orders/${orderId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'dispatch', riderId }),
+    });
+    await refreshData();
+    showToast(`Order #${orderId} dispatched & rider notified via SMS`);
+  };
+
+  const markDelivered = async (orderId: string) => {
+    await fetch(`/api/orders/${orderId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'mark_delivered' }),
+    });
+    await refreshData();
+    showToast(`Order #${orderId} marked as delivered!`);
+  };
+
   return (
     <OrderContext.Provider
       value={{
@@ -225,7 +235,8 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
         dispatchDropOff,
         assignRider,
         cancelOrder,
-        isLoading
+        isLoading,
+        markDelivered
       }}
     >
       {children}
