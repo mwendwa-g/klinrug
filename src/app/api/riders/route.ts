@@ -3,6 +3,17 @@ import bcrypt from 'bcryptjs';
 import { db } from '@/db';
 import { staffUsers } from '@/db/schema';
 
+function normalizeKenyanPhone(input: string): string {
+  const digits = input.replace(/\D/g, '');
+  let local = digits;
+  if (local.startsWith('254')) local = local.slice(3);
+  if (local.startsWith('0')) local = local.slice(1);
+  if (local.length === 9) {
+    return `+254 ${local.slice(0, 3)} ${local.slice(3, 6)} ${local.slice(6)}`;
+  }
+  return input.trim();
+}
+
 export async function POST(req: Request) {
   try {
     const { name, phone, zone } = await req.json();
@@ -12,6 +23,8 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
+
+    const formattedPhone = normalizeKenyanPhone(phone);
 
     const existingStaff = await db.select({ id: staffUsers.id }).from(staffUsers);
     const riderCount = existingStaff.filter((s) => s.id.startsWith('R-')).length;
@@ -23,7 +36,7 @@ export async function POST(req: Request) {
       .values({
         id: newId,
         name: name.trim(),
-        phone: phone.trim(),
+        phone: formattedPhone,
         passwordHash,
         role: 'OPERATOR',
         zone: zone.trim(),
