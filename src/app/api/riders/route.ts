@@ -1,7 +1,8 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { db } from '@/db';
 import { staffUsers } from '@/db/schema';
+import { requireStaffSession } from '@/lib/api-auth';
 
 function normalizeKenyanPhone(input: string): string {
   const digits = input.replace(/\D/g, '');
@@ -14,7 +15,10 @@ function normalizeKenyanPhone(input: string): string {
   return input.trim();
 }
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
+  const auth = await requireStaffSession(req, 'ADMIN');
+  if ('errorResponse' in auth) return auth.errorResponse;
+
   try {
     const { name, phone, zone } = await req.json();
     if (!name || !phone || !zone) {

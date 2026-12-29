@@ -1,17 +1,31 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
 import { db } from '@/db';
 import { orders, staffUsers } from '@/db/schema';
 import { sendKlinRugSms } from '@/lib/sms';
+import { requireStaffSession } from '@/lib/api-auth';
 
 export async function PATCH(
-  req: Request,
+  req: NextRequest,
   context: { params: Promise<{ orderId: string }> }
 ) {
   try {
     const { orderId } = await context.params;
     const cleanId = decodeURIComponent(orderId).toUpperCase();
     const body = await req.json();
+
+    // Enforce staff auth for all non-client actions
+    const isClientCancel =
+      body.action === 'cancel' && body.cancelledBy === 'Client';
+
+    if (!isClientCancel) {
+      const adminOnlyActions = ['assign_rider', 'dispatch'];
+      const requiredRole = adminOnlyActions.includes(body.action)
+        ? 'ADMIN'
+        : undefined;
+      const auth = await requireStaffSession(req, requiredRole);
+      if ('errorResponse' in auth) return auth.errorResponse;
+    }
 
     const [existing] = await db
       .select()
@@ -21,6 +35,14 @@ export async function PATCH(
 
     if (!existing) {
       return NextResponse.json({ error: 'Order not found' }, { status: 404 });
+    }
+
+    // Prevent clients from cancelling once carpets are already weighed/washed
+    if (isClientCancel && existing.status !== 'awaiting_weigh_in') {
+      return NextResponse.json(
+        { error: 'Order can no longer be cancelled online after weigh-in' },
+        { status: 400 }
+      );
     }
 
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://vercel.app';

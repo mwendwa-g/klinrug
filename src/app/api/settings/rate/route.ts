@@ -1,8 +1,12 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { appSettings } from '@/db/schema';
+import { requireStaffSession } from '@/lib/api-auth';
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
+  const auth = await requireStaffSession(req, 'ADMIN');
+  if ('errorResponse' in auth) return auth.errorResponse;
+
   try {
     const { rate } = await req.json();
     const numericRate = Number(rate);
