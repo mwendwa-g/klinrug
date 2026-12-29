@@ -505,7 +505,7 @@ export default function AdminDashboardPage() {
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5 mb-6">
           <div className="bg-white rounded-2xl border border-[#E5E7EB] p-4 sm:p-5 shadow-xs">
             <span className="block text-xs text-[#6B7280] font-medium">
-              Today&apos;s Pickups
+              Total Pickups
             </span>
             <p className="font-heading text-xl sm:text-2xl font-extrabold text-[#111827] mt-1">
               {activeOrdersCount} Orders

@@ -129,10 +129,12 @@ export async function POST(req: Request) {
       })
       .returning();
 
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://vercel.app';
+
     await sendKlinRugSms({
       orderId: created.id,
       phone: created.clientPhone,
-      message: `KlinRug: Pickup #${created.id} booked (${created.carpetCount} carpet(s)) @ KES ${created.ratePerKg}/kg. Rider on the way!`,
+      message: `KlinRug: Pickup #${created.id} booked (${created.carpetCount} rug(s)) @ KES ${created.ratePerKg}/kg. Track: ${appUrl}/track/${created.id}`,
     });
 
     if (created.assignedRiderId) {
@@ -146,7 +148,7 @@ export async function POST(req: Request) {
         await sendKlinRugSms({
           orderId: created.id,
           phone: rider.phone,
-          message: `KlinRug Pickup Assigned: Collect ${created.carpetCount} carpet(s) from ${created.clientName} (${created.clientPhone}) at ${created.location} (${created.landmark}).`,
+          message: `KlinRug Pickup #${created.id}: ${created.carpetCount} rug(s), ${created.clientName} (${created.clientPhone}) at ${created.location.slice(0, 45)}.`,
         });
       }
     }

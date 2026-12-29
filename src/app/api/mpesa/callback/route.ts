@@ -50,7 +50,7 @@ export async function POST(req: Request) {
       await sendKlinRugSms({
         orderId: order.id,
         phone: order.clientPhone,
-        message: `KlinRug: Payment of KES ${(order.totalAmount || 0).toLocaleString()} confirmed (Ref: ${mpesaReceipt}) for #${order.id}. Dispatching your carpets shortly!`,
+        message: `KlinRug #${order.id}: KES ${(order.totalAmount || 0).toLocaleString()} paid (Ref: ${mpesaReceipt}). Dispatching your carpets shortly!`,
       });
 
       // Notify Admin / Dispatch that order is paid and ready for drop-off rider assignment
@@ -64,7 +64,7 @@ export async function POST(req: Request) {
         await sendKlinRugSms({
           orderId: order.id,
           phone: adminUser.phone,
-          message: `KlinRug Dispatch: Order #${order.id} (${order.clientName}) PAID KES ${(order.totalAmount || 0).toLocaleString()}. Open Admin dashboard to assign drop-off rider.`,
+          message: `KlinRug Dispatch: #${order.id} (${order.clientName}) PAID KES ${(order.totalAmount || 0).toLocaleString()}. Assign drop-off rider on Admin.`,
         });
       }
     }

@@ -65,7 +65,7 @@ export async function PATCH(
       await sendKlinRugSms({
         orderId: cleanId,
         phone: existing.clientPhone,
-        message: `KlinRug: Order #${cleanId} weighed at ${weightKg} kg @ KES ${existing.ratePerKg}/kg. Total: KES ${totalAmount.toLocaleString()}. Deep wash started.`,
+        message: `KlinRug #${cleanId}: Weighed ${weightKg}kg @ KES ${existing.ratePerKg}/kg. Total: KES ${totalAmount.toLocaleString()}. Wash started.`,
       });
 
       return NextResponse.json({ order: updated });
@@ -81,9 +81,9 @@ export async function PATCH(
       await sendKlinRugSms({
         orderId: cleanId,
         phone: existing.clientPhone,
-        message: `KlinRug: Carpets for #${cleanId} are clean & dry! Pay KES ${(
+        message: `KlinRug #${cleanId}: Carpets clean! Pay KES ${(
           existing.totalAmount || 0
-        ).toLocaleString()} via M-Pesa to unlock free drop-off: ${appUrl}/track/${cleanId}`,
+        ).toLocaleString()} via M-Pesa for free drop-off: ${appUrl}/track/${cleanId}`,
       });
 
       return NextResponse.json({ order: updated });
@@ -115,7 +115,7 @@ export async function PATCH(
           await sendKlinRugSms({
             orderId: cleanId,
             phone: rider.phone,
-            message: `KlinRug Drop-Off Assigned: Deliver #${cleanId} to ${existing.clientName} (${existing.clientPhone}) at ${existing.location} (${existing.landmark}). Open Operator app to navigate.`,
+            message: `KlinRug Drop-Off #${cleanId}: Deliver to ${existing.clientName} (${existing.clientPhone}) at ${existing.location.slice(0, 45)}.`,
           });
         }
       }
@@ -123,7 +123,7 @@ export async function PATCH(
       await sendKlinRugSms({
         orderId: cleanId,
         phone: existing.clientPhone,
-        message: `KlinRug: Your freshly cleaned carpets (#${cleanId}) are out for FREE doorstep delivery with ${riderName}!`,
+        message: `KlinRug #${cleanId}: Your clean carpets are out for FREE delivery with ${riderName}!`,
       });
 
       return NextResponse.json({ order: updated });
@@ -140,7 +140,7 @@ export async function PATCH(
       await sendKlinRugSms({
         orderId: cleanId,
         phone: existing.clientPhone,
-        message: `KlinRug: Order #${cleanId} has been delivered! Thank you for trusting us with your carpets.`,
+        message: `KlinRug #${cleanId}: Delivered! Thank you for choosing KlinRug.`,
       });
 
       return NextResponse.json({ order: updated });
@@ -164,7 +164,7 @@ export async function PATCH(
           await sendKlinRugSms({
             orderId: cleanId,
             phone: rider.phone,
-            message: `KlinRug Pickup Assigned: Collect ${existing.carpetCount} carpet(s) from ${existing.clientName} (${existing.clientPhone}) at ${existing.location} (${existing.landmark}). Open Operator app to weigh.`,
+            message: `KlinRug Pickup #${cleanId}: ${existing.carpetCount} rug(s), ${existing.clientName} (${existing.clientPhone}) at ${existing.location.slice(0, 45)}.`,
           });
         }
       }
@@ -182,9 +182,7 @@ export async function PATCH(
       await sendKlinRugSms({
         orderId: cleanId,
         phone: existing.clientPhone,
-        message: `KlinRug: Order #${cleanId} has been cancelled (${
-          body.cancelledBy || 'Admin'
-        }). No charges applied.`,
+        message: `KlinRug #${cleanId}: Cancelled by ${body.cancelledBy || 'Admin'}. No charges applied.`,
       });
 
       return NextResponse.json({ order: updated });
