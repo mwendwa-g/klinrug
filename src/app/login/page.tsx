@@ -1,17 +1,25 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Lock, Loader2, Eye, EyeOff } from 'lucide-react';
 
 export default function StaffLoginPage() {
   const router = useRouter();
+  const [showSplash, setShowSplash] = useState(true);
   const [phoneDigits, setPhoneDigits] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setShowSplash(false);
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -43,6 +51,52 @@ export default function StaffLoginPage() {
       setIsLoading(false);
     }
   };
+
+  // Full-Screen Centered KlinRug Welcome Splash Screen
+  if (showSplash) {
+    return (
+      <div className="fixed inset-0 z-50 bg-[#0F4C5C] text-white flex flex-col items-center justify-center px-6 select-none">
+        <div className="flex flex-col items-center animate-fade-in">
+          {/* Mint Geometric Carpet & Bubbles Emblem */}
+          <svg
+            viewBox="0 0 120 115"
+            className="w-20 h-20 text-[#10B981] mb-4"
+            fill="none"
+            aria-hidden="true"
+          >
+            <rect
+              x="38"
+              y="10"
+              width="64"
+              height="44"
+              rx="7"
+              transform="rotate(9 38 10)"
+              stroke="currentColor"
+              strokeWidth="3"
+            />
+            <circle cx="48" cy="62" r="13" stroke="currentColor" strokeWidth="3" />
+            <circle cx="32" cy="77" r="6.5" stroke="currentColor" strokeWidth="2.5" />
+            <line x1="25" y1="93" x2="22" y2="104" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+            <line x1="36" y1="93" x2="33" y2="104" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+            <line x1="47" y1="93" x2="44" y2="104" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+          </svg>
+
+          <h1 className="font-heading text-4xl sm:text-5xl font-extrabold tracking-tight text-white">
+            KlinRug
+          </h1>
+
+          <p className="mt-2 text-xs font-bold uppercase tracking-[0.25em] text-[#10B981]">
+            OPERATIONS &amp; DISPATCH
+          </p>
+
+          {/* Subtle Progress Indicator */}
+          <div className="mt-8 w-36 h-1 rounded-full bg-white/15 overflow-hidden">
+            <div className="h-full w-full bg-[#10B981] animate-pulse rounded-full" />
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#F7F9FA] flex flex-col justify-center items-center px-4 py-10">
@@ -126,6 +180,10 @@ export default function StaffLoginPage() {
             <span>{isLoading ? 'SIGNING IN...' : 'SIGN IN TO PORTAL'}</span>
           </button>
         </form>
+
+        <p className="mt-6 text-center text-[11px] text-[#6B7280]">
+          Tip: Tap <strong className="text-[#111827]">Add to Home Screen</strong> in your phone browser to install the KlinRug Staff App.
+        </p>
       </div>
     </div>
   );

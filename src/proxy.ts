@@ -6,13 +6,24 @@ export async function proxy(req: NextRequest) {
 
   const isAdminRoute = pathname.startsWith('/admin');
   const isOperatorRoute = pathname.startsWith('/operator');
+  const isLoginRoute = pathname === '/login';
 
-  if (!isAdminRoute && !isOperatorRoute) {
+  if (!isAdminRoute && !isOperatorRoute && !isLoginRoute) {
     return NextResponse.next();
   }
 
   const token = req.cookies.get('klinrug_session')?.value;
   const session = token ? await verifyStaffToken(token) : null;
+
+  // If already logged in and visiting /login, send straight to their dashboard
+  if (isLoginRoute && session) {
+    const target = session.role === 'ADMIN' ? '/admin' : '/operator';
+    return NextResponse.redirect(new URL(target, req.url));
+  }
+
+  if (isLoginRoute) {
+    return NextResponse.next();
+  }
 
   if (!session) {
     const loginUrl = new URL('/login', req.url);
@@ -20,7 +31,6 @@ export async function proxy(req: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  // Prevent Operators from accessing Owner/Admin dashboard
   if (isAdminRoute && session.role !== 'ADMIN') {
     return NextResponse.redirect(new URL('/operator', req.url));
   }
@@ -29,5 +39,5 @@ export async function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/admin/:path*', '/operator/:path*'],
+  matcher: ['/admin/:path*', '/operator/:path*', '/login'],
 };
