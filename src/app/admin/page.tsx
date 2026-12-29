@@ -534,7 +534,7 @@ export default function AdminDashboardPage() {
 
           <div className="bg-white rounded-2xl border border-[#E5E7EB] p-4 sm:p-5 shadow-xs">
             <span className="block text-xs text-[#6B7280] font-medium">
-              Today&apos;s M-Pesa Revenue
+              Total M-Pesa Revenue
             </span>
             <div className="flex items-baseline gap-2 mt-1">
               <p className="font-heading text-xl sm:text-2xl font-extrabold text-[#111827]">
