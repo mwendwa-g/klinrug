@@ -201,8 +201,6 @@ export default function ClientBookingPage() {
                     <span>We weigh at your doorstep</span>
                   </li>
                   <li className="flex items-center gap-2.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0" />
-                    <li className="flex items-center gap-2.5">
                       <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0" />
                       {currentRate === null ? (
                         <span className="inline-block h-4 w-44 rounded bg-white/20 animate-pulse" />
@@ -210,7 +208,6 @@ export default function ClientBookingPage() {
                         <span>Transparent KES {currentRate}/kg rate</span>
                       )}
                     </li>
-                  </li>
                   <li className="flex items-center gap-2.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0" />
                     <span>Pay only after cleaning</span>
