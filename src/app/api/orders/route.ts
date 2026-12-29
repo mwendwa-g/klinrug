@@ -42,6 +42,7 @@ export async function GET() {
     const formattedOrders = allOrders.map((o) => ({
       ...o,
       createdAt: new Date(o.createdAt).toLocaleTimeString('en-KE', {
+        timeZone: 'Africa/Nairobi',
         hour: '2-digit',
         minute: '2-digit',
       }),
@@ -50,6 +51,7 @@ export async function GET() {
     const formattedLogs = allLogs.map((l) => ({
       ...l,
       timestamp: new Date(l.createdAt).toLocaleTimeString('en-KE', {
+        timeZone: 'Africa/Nairobi',
         hour: '2-digit',
         minute: '2-digit',
       }),
@@ -139,6 +141,7 @@ export async function POST(req: Request) {
         createdAt: new Date(created.createdAt).toLocaleTimeString('en-KE', {
           hour: '2-digit',
           minute: '2-digit',
+          timeZone: 'Africa/Nairobi'
         }),
       },
     });
