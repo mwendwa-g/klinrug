@@ -46,6 +46,15 @@ export default function AdminDashboardPage() {
   const [isNewOrderOpen, setIsNewOrderOpen] = useState(false);
   const [isPasswordOpen, setIsPasswordOpen] = useState(false);
 
+  const [logsPage, setLogsPage] = useState(1);
+  const LOGS_PER_PAGE = 10;
+  const totalLogPages = Math.max(1, Math.ceil(logs.length / LOGS_PER_PAGE));
+  const safeLogsPage = Math.min(logsPage, totalLogPages);
+  const paginatedLogs = logs.slice(
+    (safeLogsPage - 1) * LOGS_PER_PAGE,
+    safeLogsPage * LOGS_PER_PAGE
+  );
+
   // Inline Rate Editor State
   const [isEditingRate, setIsEditingRate] = useState(false);
   const [rateDraft, setRateDraft] = useState(String(currentRate ?? 250))
@@ -856,52 +865,102 @@ export default function AdminDashboardPage() {
         )}
 
         {/* TAB 3: SMS & M-PESA LOGS */}
-        {mainTab === 'logs' && (
-          <div className="bg-white rounded-2xl border border-[#E5E7EB] divide-y divide-[#E5E7EB] shadow-xs">
-            {logs.map((log) => (
-              <div
-                key={log.id}
-                className="p-4 sm:p-5 flex items-start justify-between gap-4"
-              >
-                <div className="flex items-start gap-3">
-                  <div
-                    className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
-                      log.type === 'MPESA'
-                        ? 'bg-[#10B981]/15 text-[#047857]'
-                        : 'bg-[#0F4C5C]/10 text-[#0F4C5C]'
-                    }`}
-                  >
-                    {log.type === 'MPESA' ? (
-                      <CheckCircle2 className="w-4 h-4" />
-                    ) : (
-                      <MessageSquare className="w-4 h-4" />
-                    )}
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-[#111827]">
-                        #{log.orderId}
-                      </span>
-                      <span className="text-xs text-[#6B7280]">{log.phone}</span>
-                    </div>
-                    <p className="text-xs sm:text-sm text-[#111827] mt-0.5">
-                      {log.summary}
-                    </p>
-                  </div>
-                </div>
+             {/* TAB 3: SMS & M-PESA LOGS */}
+     {mainTab === 'logs' && (
+       <div className="bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden shadow-xs">
+         <div className="divide-y divide-[#E5E7EB]">
+           {paginatedLogs.length === 0 ? (
+             <div className="p-8 text-center text-xs text-[#6B7280]">
+               No SMS or M-Pesa logs recorded yet.
+             </div>
+           ) : (
+             paginatedLogs.map((log) => (
+               <div
+                 key={log.id}
+                 className="p-4 sm:p-5 flex items-start justify-between gap-4"
+               >
+                 <div className="flex items-start gap-3">
+                   <div
+                     className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
+                       log.type === 'MPESA'
+                         ? 'bg-[#10B981]/15 text-[#047857]'
+                         : 'bg-[#0F4C5C]/10 text-[#0F4C5C]'
+                     }`}
+                   >
+                     {log.type === 'MPESA' ? (
+                       <CheckCircle2 className="w-4 h-4" />
+                     ) : (
+                       <MessageSquare className="w-4 h-4" />
+                     )}
+                   </div>
+                   <div>
+                     <div className="flex items-center gap-2">
+                       <span className="text-xs font-bold text-[#111827]">
+                         #{log.orderId}
+                       </span>
+                       <span className="text-xs text-[#6B7280]">{log.phone}</span>
+                     </div>
+                     <p className="text-xs sm:text-sm text-[#111827] mt-0.5">
+                       {log.summary}
+                     </p>
+                   </div>
+                 </div>
 
-                <div className="text-right shrink-0">
-                  <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-[#10B981]/15 text-[#047857]">
-                    {log.status}
-                  </span>
-                  <span className="block text-[11px] text-[#6B7280] mt-1">
-                    {log.timestamp}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+                 <div className="text-right shrink-0">
+                   <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-[#10B981]/15 text-[#047857]">
+                     {log.status}
+                   </span>
+                   <span className="block text-[11px] text-[#6B7280] mt-1">
+                     {log.timestamp}
+                   </span>
+                 </div>
+               </div>
+             ))
+           )}
+         </div>
+
+         {/* Pagination Footer */}
+         {logs.length > 0 && (
+           <div className="px-4 sm:px-5 py-3.5 bg-[#F7F9FA]/60 border-t border-[#E5E7EB] flex items-center justify-between gap-3 text-xs">
+             <span className="text-[#6B7280]">
+               Showing{' '}
+               <strong className="text-[#111827]">
+                 {(safeLogsPage - 1) * LOGS_PER_PAGE + 1}
+               </strong>
+               –
+               <strong className="text-[#111827]">
+                 {Math.min(safeLogsPage * LOGS_PER_PAGE, logs.length)}
+               </strong>{' '}
+               of <strong className="text-[#111827]">{logs.length}</strong> logs
+             </span>
+
+             <div className="flex items-center gap-2">
+               <button
+                 type="button"
+                 disabled={safeLogsPage <= 1}
+                 onClick={() => setLogsPage((p) => Math.max(1, p - 1))}
+                 className="px-3 py-1.5 rounded-lg border border-[#E5E7EB] bg-white hover:bg-gray-50 disabled:opacity-40 font-semibold text-[#111827] cursor-pointer disabled:cursor-not-allowed"
+               >
+                 Previous
+               </button>
+               <span className="font-semibold text-[#111827] px-1">
+                 Page {safeLogsPage} of {totalLogPages}
+               </span>
+               <button
+                 type="button"
+                 disabled={safeLogsPage >= totalLogPages}
+                 onClick={() =>
+                   setLogsPage((p) => Math.min(totalLogPages, p + 1))
+                 }
+                 className="px-3 py-1.5 rounded-lg border border-[#E5E7EB] bg-white hover:bg-gray-50 disabled:opacity-40 font-semibold text-[#111827] cursor-pointer disabled:cursor-not-allowed"
+               >
+                 Next
+               </button>
+             </div>
+           </div>
+         )}
+       </div>
+     )}
       </div>
 
       <NewOrderModal

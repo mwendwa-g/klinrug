@@ -146,12 +146,28 @@ export async function PATCH(
       return NextResponse.json({ order: updated });
     }
 
-    if (body.action === 'assign_rider') {
+        if (body.action === 'assign_rider') {
       const [updated] = await db
         .update(orders)
         .set({ assignedRiderId: body.riderId })
         .where(eq(orders.id, cleanId))
         .returning();
+
+      if (body.riderId) {
+        const [rider] = await db
+          .select()
+          .from(staffUsers)
+          .where(eq(staffUsers.id, body.riderId))
+          .limit(1);
+
+        if (rider) {
+          await sendKlinRugSms({
+            orderId: cleanId,
+            phone: rider.phone,
+            message: `KlinRug Pickup Assigned: Collect ${existing.carpetCount} carpet(s) from ${existing.clientName} (${existing.clientPhone}) at ${existing.location} (${existing.landmark}). Open Operator app to weigh.`,
+          });
+        }
+      }
 
       return NextResponse.json({ order: updated });
     }

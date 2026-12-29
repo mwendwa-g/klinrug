@@ -135,6 +135,22 @@ export async function POST(req: Request) {
       message: `KlinRug: Pickup #${created.id} booked (${created.carpetCount} carpet(s)) @ KES ${created.ratePerKg}/kg. Rider on the way!`,
     });
 
+    if (created.assignedRiderId) {
+      const [rider] = await db
+        .select()
+        .from(staffUsers)
+        .where(eq(staffUsers.id, created.assignedRiderId))
+        .limit(1);
+
+      if (rider) {
+        await sendKlinRugSms({
+          orderId: created.id,
+          phone: rider.phone,
+          message: `KlinRug Pickup Assigned: Collect ${created.carpetCount} carpet(s) from ${created.clientName} (${created.clientPhone}) at ${created.location} (${created.landmark}).`,
+        });
+      }
+    }
+
     return NextResponse.json({
       order: {
         ...created,
